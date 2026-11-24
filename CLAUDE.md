@@ -28,9 +28,10 @@ bun install
 bun run dev
 bun run lint
 bun run build                             # tsc -b && vite build
+bun run test                              # vitest (jsdom), no .env or backend needed
 ```
 
-There are no frontend tests. Before pushing: `go vet`, `go test -race`, gofmt-clean, `bun run lint`, `bun run build`.
+Frontend tests are Vitest + Testing Library next to the code (`*.test.ts(x)`); `src/test/` holds the setup, fixtures, a `fetch` mock and `renderWithProviders`. They never hit the backend. Before pushing: `go vet`, `go test -race`, gofmt-clean, `bun run lint`, `bun run test`, `bun run build`.
 
 ## Backend architecture
 
