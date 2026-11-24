@@ -3,7 +3,7 @@ SHELL := /bin/bash
 -include .env
 BACKEND_PORT ?= 8080
 
-.PHONY: dev
+.PHONY: dev test
 
 dev:
 	@trap 'kill 0' EXIT INT TERM; \
@@ -14,3 +14,7 @@ dev:
 	done; \
 	(cd apps/web && exec bun run dev) & WEB=$$!; \
 	wait -n $$BACK $$WEB
+
+test:
+	cd backend && go test -race ./...
+	cd apps/web && bun run test
