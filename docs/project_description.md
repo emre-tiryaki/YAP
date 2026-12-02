@@ -16,17 +16,24 @@ The same logical schema exists in two physical databases:
 | Scope | The user's own device | Team workspaces, accounts, invitations, synchronization |
 
 - **Personal use:** Frontend, Backend and SQLite only. No account, no network.
-- **Team use:** The server is the source of truth for team workspaces; the local database acts as a cache.
-- **Personal workspace sync:** The server only stores a backup and synchronizes data across the user's devices.
+- **Team use:** The server is the source of truth for team workspaces; the local database acts as a read cache. Team workspaces are read-only while offline; writes are sent to the server and checked there.
+- **Personal workspace sync:** After login, the personal workspace stays offline-first and syncs in the background across the user's devices. Conflicts are resolved per row; the row the server receives last wins.
+- **Accounts:** Open registration with email and password. Anyone can create a team workspace and invite people by email. Personal and team workspaces are fully separate, and a personal workspace is never shared.
+
+The server design, API and implementation plan are in `docs/server.md`.
 
 ## Domain Model
 
 | Concept | Description |
 | --- | --- |
 | User | Identity. Exists even without an account, so IDs never need rewriting when an account is created later. |
-| Account | Login credentials (email, password hash). Server-only, never synchronized. |
+| Account | Login credentials (email, password hash). Server-only, never synchronized. Created by registration or by accepting an invitation; a device signs in with a revocable device token. |
+| Invitation | An email invitation to a team workspace with a role. The link is valid for 7 days and works once. Without an account the invited person sets a password; with one they log in; the invited email must match the account email. |
 | Workspace | Authorization and synchronization boundary. Either `personal` (single member) or `team` (multiple members). |
-| Membership | A user's role in a workspace: `owner`, `admin`, `member` or `viewer`. |
+| Role | A named set of permissions inside a workspace, chosen from a fixed list: `project.manage`, `project.delete`, `plan.manage`, `plan.delete`, `task.create`, `task.edit`, `task.delete`, `comment.create`, `label.manage`, `team.manage`, `member.invite`, `member.manage`, `role.manage`, `workspace.manage`, `access.bypass`. `owner` is fixed and cannot be edited or deleted; `admin`, `member` and `viewer` are editable seed roles; new roles can be added. A role in use cannot be deleted. |
+| Membership | A user's role (`role_id`) in a workspace. The last `owner` cannot leave or be demoted. |
+| Restricted visibility | A project or plan can be restricted to a list of roles and teams. A task inherits the visibility of its plan. `owner` and roles with `access.bypass` see everything. Whoever restricts a project or plan must include their own role or one of their teams. Anything a user cannot see behaves as not found. |
+| Team workspace | A `team` workspace with several members, created online by any account. Its data lives on the server; Resources, GitHub and the AI assistant are not available in it (v1). |
 | Team | A flat, permanent group of people inside a workspace (for example Backend, Frontend). |
 | Project | A unit of work belonging to a workspace, associated with one or more teams. |
 | Status | A Kanban column of a project, categorized as `todo`, `in_progress` or `done`. |
@@ -49,13 +56,14 @@ The same logical schema exists in two physical databases:
 - **UUIDv7 identifiers** generated in Go, never by the database.
 - **UTC timestamps only.** RFC 3339 text in SQLite, `timestamptz` in PostgreSQL.
 - **Fractional indexing** (`position` as text) for ordering, so moving an item updates a single row.
+- **Server sequence ordering.** Synchronized rows on the server carry a per-workspace `server_seq`; sync cursors and conflict order use it, never client clocks.
 - **Workspace isolation enforced by the database** through composite foreign keys `(x_id, workspace_id)`.
 - **Single owning team per task.** Multi-team work is split into subtasks via `parent_id`.
 - **No ORM (Object-Relational Mapping).** Plain `database/sql` with `modernc.org/sqlite`.
 - **Separate migrations** for SQLite and PostgreSQL (`migrations/sqlite`, `migrations/postgres`).
 - **Workspace search** (`GET /api/search?q=`) matches the names of live projects, plans and resources and the titles and descriptions of live tasks (subtasks included; trashed resources are skipped). Matching is a case-insensitive substring test; SQLite only folds ASCII, so the backend registers a `yap_fold` SQL function (Go `strings.ToLower`) to fold both sides. It runs without an index, which is fine for a local workspace; full-text search (FTS5 / `tsvector`) can replace it if it ever gets slow.
 
-Business rules that cannot be expressed in the schema (last owner protection, subtask cycle prevention, cleanup when a member leaves or a team is removed) are enforced in the service layer and covered by unit tests.
+Business rules that cannot be expressed in the schema (last owner protection, permission checks, restricted visibility, subtask cycle prevention, cleanup when a member leaves or a team is removed) are enforced in the service layer and covered by unit tests.
 
 ## Tech Stack
 
@@ -63,7 +71,7 @@ Business rules that cannot be expressed in the schema (last owner protection, su
 | --- | --- |
 | Frontend | React, TypeScript, Vite, Tailwind CSS, Bun (package manager) |
 | Backend (local) | Go, SQLite |
-| Server (team) | Go, PostgreSQL |
+| Server (team) | Go (`backend/cmd/server`), PostgreSQL |
 
 ## Repository Layout
 
