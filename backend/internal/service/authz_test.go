@@ -199,3 +199,20 @@ func TestWritePermissionMatrix(t *testing.T) {
 		}
 	}
 }
+
+func TestMembersCanRenameThemselves(t *testing.T) {
+	e := newTeamEnv(t)
+	svc := NewWorkspaceService(e.db, repository.NewWorkspaceRepository())
+	name := "New Name"
+	for key, roleID := range map[string]string{"viewer": e.roles[model.RoleViewer], "custom empty": e.customRole(t, "empty")} {
+		t.Run(key, func(t *testing.T) {
+			s := e.member(t, roleID)
+			if _, err := svc.Update(context.Background(), s, UpdateProfileInput{DisplayName: &name}); err != nil {
+				t.Errorf("display name update error = %v", err)
+			}
+			if _, err := svc.Update(context.Background(), s, UpdateProfileInput{DisplayName: &name, WorkspaceName: &name}); !errors.Is(err, ErrForbidden) {
+				t.Errorf("workspace rename error = %v, want ErrForbidden", err)
+			}
+		})
+	}
+}
