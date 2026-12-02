@@ -278,6 +278,7 @@ Tests first, as the conventions require.
 | Device tokens | No expiry, revocable from the devices list |
 | Distribution | Single local binary with the embedded frontend, GitHub Releases |
 | Hosting | One VPS, Docker Compose (server, PostgreSQL, Caddy), `yetanotherplanner.tech` |
+| `user_settings` | Not synchronized in v1 (no `workspace_id`, so no server sequence); settings stay per device |
 
 ---
 
