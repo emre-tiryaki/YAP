@@ -24,7 +24,7 @@ func TestDeletedWorkspaceIs404(t *testing.T) {
 func TestListWorkspaces(t *testing.T) {
 	e := newTestEnv(t)
 	got := decode[[]workspaceListItem](t, e.do(t, "GET", "/api/workspaces", ""))
-	if len(got) != 1 || got[0].ID != e.session.WorkspaceID || got[0].Kind != "personal" || got[0].MembershipID != e.session.MembershipID {
+	if len(got) != 1 || got[0].ID != e.session.WorkspaceID || got[0].Kind != "personal" || got[0].RoleKey != "owner" || got[0].MembershipID != e.session.MembershipID {
 		t.Errorf("workspaces = %+v", got)
 	}
 }

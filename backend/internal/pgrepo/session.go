@@ -138,7 +138,7 @@ func withPermissions(s model.Session, perms string) (model.Session, error) {
 
 func (*SessionRepository) UserWorkspaces(ctx context.Context, q database.DBTX, userID string) ([]model.WorkspaceInfo, error) {
 	rows, err := q.QueryContext(ctx,
-		`SELECT w.id, w.name, w.kind, m.id, r.id, r.name, r.permissions
+		`SELECT w.id, w.name, w.kind, m.id, r.id, COALESCE(r.system_key, ''), r.name, r.permissions
 		 FROM workspaces w
 		 JOIN memberships m ON m.workspace_id = w.id AND m.user_id = $1 AND m.left_at IS NULL
 		 JOIN roles r ON r.id = m.role_id AND r.workspace_id = m.workspace_id
@@ -154,7 +154,7 @@ func (*SessionRepository) UserWorkspaces(ctx context.Context, q database.DBTX, u
 	for rows.Next() {
 		var w model.WorkspaceInfo
 		var perms string
-		if err := rows.Scan(&w.ID, &w.Name, &w.Kind, &w.MembershipID, &w.RoleID, &w.RoleName, &perms); err != nil {
+		if err := rows.Scan(&w.ID, &w.Name, &w.Kind, &w.MembershipID, &w.RoleID, &w.RoleKey, &w.RoleName, &perms); err != nil {
 			return nil, fmt.Errorf("scan workspace: %w", err)
 		}
 		if err := json.Unmarshal([]byte(perms), &w.Permissions); err != nil {

@@ -41,6 +41,7 @@ type workspaceListItem struct {
 	Kind         string   `json:"kind"`
 	MembershipID string   `json:"membership_id"`
 	RoleID       string   `json:"role_id"`
+	RoleKey      string   `json:"role_key"`
 	RoleName     string   `json:"role_name"`
 	Permissions  []string `json:"permissions"`
 }
@@ -58,7 +59,7 @@ func workspaceListItems(list []model.WorkspaceInfo) []workspaceListItem {
 	out := make([]workspaceListItem, len(list))
 	for i, ws := range list {
 		out[i] = workspaceListItem{ID: ws.ID, Name: ws.Name, Kind: ws.Kind, MembershipID: ws.MembershipID,
-			RoleID: ws.RoleID, RoleName: ws.RoleName, Permissions: ws.Permissions}
+			RoleID: ws.RoleID, RoleKey: ws.RoleKey, RoleName: ws.RoleName, Permissions: ws.Permissions}
 	}
 	return out
 }

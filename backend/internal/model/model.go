@@ -55,6 +55,7 @@ type WorkspaceInfo struct {
 	Kind         string
 	MembershipID string
 	RoleID       string
+	RoleKey      string
 	RoleName     string
 	Permissions  []string
 }
