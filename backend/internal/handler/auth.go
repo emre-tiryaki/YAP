@@ -60,6 +60,51 @@ func (h *AuthHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /v1/auth/devices/{id}", h.revokeDevice)
 	mux.HandleFunc("POST /v1/auth/password-reset/request", h.resetRequest)
 	mux.HandleFunc("POST /v1/auth/password-reset/confirm", h.resetConfirm)
+	mux.HandleFunc("POST /v1/workspaces", h.createWorkspace)
+	mux.HandleFunc("GET /v1/workspaces", h.listWorkspaces)
+}
+
+type createWorkspaceRequest struct {
+	Name string `json:"name"`
+}
+
+type createWorkspaceResponse struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+}
+
+func (h *AuthHandler) createWorkspace(w http.ResponseWriter, r *http.Request) {
+	userID, _, err := requireUser(h.svc, r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	var req createWorkspaceRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	ws, err := h.svc.CreateTeamWorkspace(r.Context(), userID, req.Name)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, createWorkspaceResponse{ID: ws.ID, Name: ws.Name, Kind: ws.Kind})
+}
+
+func (h *AuthHandler) listWorkspaces(w http.ResponseWriter, r *http.Request) {
+	userID, _, err := requireUser(h.svc, r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	list, err := h.svc.Workspaces(r.Context(), userID)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, workspaceListItems(list))
 }
 
 type resetRequestBody struct {

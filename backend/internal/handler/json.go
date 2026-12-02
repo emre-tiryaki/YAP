@@ -73,6 +73,8 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		writeJSON(w, http.StatusUnauthorized, errorResponse{Error: "unauthenticated"})
 	case errors.Is(err, service.ErrResetInvalid):
 		writeJSON(w, http.StatusGone, errorResponse{Error: "reset_invalid"})
+	case errors.Is(err, service.ErrInvitationInvalid):
+		writeJSON(w, http.StatusGone, errorResponse{Error: "invitation_invalid"})
 	case errors.Is(err, service.ErrInvalidInput):
 		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "invalid_input"})
 	case errors.Is(err, service.ErrNotFound):

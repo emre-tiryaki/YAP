@@ -157,7 +157,8 @@ All workspace-scoped routes move from `/api/...` to `/api/w/{ws}/...` (for examp
 ### Server only
 
 - Auth: `POST /v1/auth/register`, `/v1/auth/login`, `/v1/auth/logout`, `/v1/auth/password-reset/request` (always 204), `/v1/auth/password-reset/confirm`.
-- Invitations: `GET /v1/invitations/{token}`, `POST /v1/invitations/{token}/accept` (`{password?}`).
+- Workspaces (Bearer): `POST /v1/workspaces` (`{name}`, 1-50 characters) creates a team workspace with the four seeded roles and the caller as owner → 201 `{id, name, kind}`; `GET /v1/workspaces` lists the caller's workspaces with role and permissions.
+- Invitations: `GET /v1/invitations/{token}` → `{workspace_name, invited_by_name, email, role_name, account_exists}`; `POST /v1/invitations/{token}/accept` with a Bearer token (its account email must match the invitation) or a body `{password, display_name?}` (creates the account when the email has none, otherwise the password must match) → `{workspace_id}`. An unknown, expired, used or revoked token is 410 `invitation_invalid`. Rate limits per IP: 60 views and 10 accepts per hour.
 - Sync:
   - `POST /v1/w/{ws}/sync/push` (personal workspace, owner only): `{rows: [{table, row}]}` → `{accepted, rejected: [{table, pk, reason}]}`.
   - `GET /v1/w/{ws}/sync/pull?since=&limit=1000` → `{rows, next_cursor, more, access_epoch}`; `410 resync_required` when the cursor is behind the purge watermark.

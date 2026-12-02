@@ -113,6 +113,43 @@ func validPassword(pw string) error {
 	return nil
 }
 
+func validDisplayName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if n := utf8.RuneCountInString(name); n < 1 || n > 50 {
+		return "", fmt.Errorf("%w: display name", ErrInvalidInput)
+	}
+	return name, nil
+}
+
+// createAccount inserts the user, account, personal workspace and owner
+// membership in tx; ErrEmailTaken when the email has an account.
+func (s *AuthService) createAccount(ctx context.Context, tx *sql.Tx, email, hash, displayName string) (Registered, error) {
+	res := Registered{UserID: model.NewID(), PersonalWorkspaceID: model.NewID()}
+	now := s.stamp(s.now())
+	if _, err := s.repo.AccountByEmail(ctx, tx, email); err == nil {
+		return Registered{}, ErrEmailTaken
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return Registered{}, err
+	}
+	if err := s.sessions.InserUser(ctx, tx, model.User{ID: res.UserID, DisplayName: displayName}, now); err != nil {
+		return Registered{}, err
+	}
+	if err := s.repo.InsertAccount(ctx, tx, res.UserID, email, hash, now); err != nil {
+		return Registered{}, err
+	}
+	if err := s.sessions.InsertWorkspace(ctx, tx, res.PersonalWorkspaceID, model.KindPersonal, personalWorkspaceName, now); err != nil {
+		return Registered{}, err
+	}
+	if err := s.repo.InsertWorkspaceSync(ctx, tx, res.PersonalWorkspaceID); err != nil {
+		return Registered{}, err
+	}
+	ownerRoleID, err := seedRoles(ctx, tx, s.roles, res.PersonalWorkspaceID, now)
+	if err != nil {
+		return Registered{}, err
+	}
+	return res, s.sessions.InsertMembership(ctx, tx, model.NewID(), res.PersonalWorkspaceID, res.UserID, ownerRoleID, now)
+}
+
 // Register creates the user, account, personal workspace and owner membership.
 func (s *AuthService) Register(ctx context.Context, email, password, displayName string) (Registered, error) {
 	email, err := normalizeEmail(email)
@@ -122,40 +159,20 @@ func (s *AuthService) Register(ctx context.Context, email, password, displayName
 	if err := validPassword(password); err != nil {
 		return Registered{}, err
 	}
-	displayName = strings.TrimSpace(displayName)
-	if n := utf8.RuneCountInString(displayName); n < 1 || n > 50 {
-		return Registered{}, fmt.Errorf("%w: display name", ErrInvalidInput)
+	displayName, err = validDisplayName(displayName)
+	if err != nil {
+		return Registered{}, err
 	}
 	hash, err := auth.HashPassword(password)
 	if err != nil {
 		return Registered{}, err
 	}
 
-	res := Registered{UserID: model.NewID(), PersonalWorkspaceID: model.NewID()}
+	var res Registered
 	err = database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
-		now := s.stamp(s.now())
-		if _, err := s.repo.AccountByEmail(ctx, tx, email); err == nil {
-			return ErrEmailTaken
-		} else if !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		if err := s.sessions.InserUser(ctx, tx, model.User{ID: res.UserID, DisplayName: displayName}, now); err != nil {
-			return err
-		}
-		if err := s.repo.InsertAccount(ctx, tx, res.UserID, email, hash, now); err != nil {
-			return err
-		}
-		if err := s.sessions.InsertWorkspace(ctx, tx, res.PersonalWorkspaceID, model.KindPersonal, personalWorkspaceName, now); err != nil {
-			return err
-		}
-		if err := s.repo.InsertWorkspaceSync(ctx, tx, res.PersonalWorkspaceID); err != nil {
-			return err
-		}
-		ownerRoleID, err := seedRoles(ctx, tx, s.roles, res.PersonalWorkspaceID, now)
-		if err != nil {
-			return err
-		}
-		return s.sessions.InsertMembership(ctx, tx, model.NewID(), res.PersonalWorkspaceID, res.UserID, ownerRoleID, now)
+		var err error
+		res, err = s.createAccount(ctx, tx, email, hash, displayName)
+		return err
 	})
 	if database.IsUniqueViolation(err) { // two registrations raced past the check
 		return Registered{}, ErrEmailTaken

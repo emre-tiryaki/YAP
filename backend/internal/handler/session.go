@@ -51,10 +51,14 @@ func (h *WorkspaceListHandler) list(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
+	writeJSON(w, http.StatusOK, workspaceListItems(list))
+}
+
+func workspaceListItems(list []model.WorkspaceInfo) []workspaceListItem {
 	out := make([]workspaceListItem, len(list))
 	for i, ws := range list {
 		out[i] = workspaceListItem{ID: ws.ID, Name: ws.Name, Kind: ws.Kind, MembershipID: ws.MembershipID,
 			RoleID: ws.RoleID, RoleName: ws.RoleName, Permissions: ws.Permissions}
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out
 }
