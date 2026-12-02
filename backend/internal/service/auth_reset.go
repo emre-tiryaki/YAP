@@ -42,10 +42,6 @@ func (s *AuthService) ConfirmPasswordReset(ctx context.Context, token, newPasswo
 	if err := validPassword(newPassword); err != nil {
 		return err
 	}
-	hash, err := auth.HashPassword(newPassword)
-	if err != nil {
-		return err
-	}
 	tokenHash := auth.HashToken(token)
 	return database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
 		now := s.now()
@@ -58,6 +54,11 @@ func (s *AuthService) ConfirmPasswordReset(ctx context.Context, token, newPasswo
 		}
 		if r.Used || !now.Before(parseStamp(r.ExpiresAt)) {
 			return ErrResetInvalid
+		}
+		// Hash only for a valid token: each hash costs ~19 MiB, so garbage tokens must not reach it.
+		hash, err := auth.HashPassword(newPassword)
+		if err != nil {
+			return err
 		}
 		if err := s.repo.SetPasswordHash(ctx, tx, r.UserID, hash); err != nil {
 			return err

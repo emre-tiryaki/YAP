@@ -21,9 +21,15 @@ type resetConfirmer interface {
 	ConfirmPasswordReset(ctx context.Context, token, newPassword string) error
 }
 
-type Handler struct{ svc resetConfirmer }
+type Handler struct {
+	svc resetConfirmer
+	// allow counts one submit and reports whether it is within the rate limit.
+	allow func(r *http.Request) bool
+}
 
-func New(svc resetConfirmer) *Handler { return &Handler{svc: svc} }
+func New(svc resetConfirmer, allow func(r *http.Request) bool) *Handler {
+	return &Handler{svc: svc, allow: allow}
+}
 
 func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /reset/{token}", h.resetForm)
@@ -54,6 +60,10 @@ func (h *Handler) resetForm(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) resetSubmit(w http.ResponseWriter, r *http.Request) {
 	token := r.PathValue("token")
+	if !h.allow(r) {
+		render(w, http.StatusTooManyRequests, resetPage{Token: token, Error: "Too many attempts. Try again later."})
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 	if err := r.ParseForm(); err != nil {
 		render(w, http.StatusBadRequest, resetPage{Token: token, Error: "The form could not be read."})

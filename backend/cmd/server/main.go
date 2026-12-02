@@ -42,8 +42,9 @@ func main() {
 		pgrepo.NewRoleRepository(), sender, cfg.PublicURL)
 
 	mux := http.NewServeMux()
-	handler.NewAuthHandler(authSvc, handler.NewLimiter(), cfg.TrustProxy).Register(mux)
-	webpages.New(authSvc).Register(mux)
+	authH := handler.NewAuthHandler(authSvc, handler.NewLimiter(), cfg.TrustProxy)
+	authH.Register(mux)
+	webpages.New(authSvc, authH.AllowResetConfirm).Register(mux)
 	mux.HandleFunc("GET /healthz", handler.Healthz(db))
 
 	srv := &http.Server{

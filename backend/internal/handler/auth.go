@@ -90,7 +90,17 @@ type resetConfirmBody struct {
 	NewPassword string `json:"new_password"`
 }
 
+// AllowResetConfirm counts one reset-confirm attempt from the request's IP.
+// The JSON endpoint and the HTML page share the budget.
+func (h *AuthHandler) AllowResetConfirm(r *http.Request) bool {
+	return h.limiter.Allow("reset-confirm:ip:"+clientIP(r, h.trustProxy), 10, time.Hour)
+}
+
 func (h *AuthHandler) resetConfirm(w http.ResponseWriter, r *http.Request) {
+	if !h.AllowResetConfirm(r) {
+		writeRateLimited(w)
+		return
+	}
 	var req resetConfirmBody
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeError(w, r, err)

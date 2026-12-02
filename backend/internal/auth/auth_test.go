@@ -2,6 +2,7 @@ package auth
 
 import (
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -34,6 +35,21 @@ func TestPassword(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPasswordParallel(t *testing.T) {
+	var wg sync.WaitGroup
+	for i := 0; i < 12; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			h, err := HashPassword("parallel password")
+			if err != nil || !VerifyPassword(h, "parallel password") {
+				t.Error("hash/verify failed under parallel load")
+			}
+		}()
+	}
+	wg.Wait()
 }
 
 func TestToken(t *testing.T) {

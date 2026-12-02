@@ -7,7 +7,7 @@ Stack: Caddy (TLS, ports 80/443) -> server (Go, :8081) -> PostgreSQL 17 (not pub
 1. Point a DNS A record for `yetanotherplanner.tech` at the VPS.
 2. Install Docker with the compose plugin. Allow ports 80 and 443.
 3. Copy this `deploy/` folder to `/opt/yap`.
-4. In `/opt/yap`: copy `.env.server.example` to `.env.server` and fill it in. Create `.env` with `POSTGRES_PASSWORD=<same password as in DATABASE_URL>`.
+4. In `/opt/yap`: copy `.env.server.example` to `.env.server` and fill it in. Copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` to the same password as in `DATABASE_URL`.
 5. Make the GHCR image pullable (public package, or `docker login ghcr.io` on the VPS).
 6. `docker compose up -d`. The server applies database migrations on start.
 

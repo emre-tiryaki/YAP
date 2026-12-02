@@ -189,6 +189,21 @@ func TestServerSessions(t *testing.T) {
 	}
 }
 
+func TestResetConfirmRateLimit(t *testing.T) {
+	e := newServerEnv(t)
+	body := `{"token":"garbage","new_password":"a brand new password"}`
+	for i := 1; i <= 11; i++ {
+		rec := e.do("POST", "/v1/auth/password-reset/confirm", "", "10.0.0.4", body)
+		want := 410
+		if i == 11 {
+			want = 429
+		}
+		if rec.Code != want {
+			t.Fatalf("attempt %d = %d, want %d", i, rec.Code, want)
+		}
+	}
+}
+
 func TestHealthz(t *testing.T) {
 	e := newServerEnv(t)
 	if rec := e.do("GET", "/healthz", "", "10.0.0.1", ""); rec.Code != 200 || rec.Body.String() != "ok" {

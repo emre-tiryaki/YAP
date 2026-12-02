@@ -21,8 +21,9 @@ func TestResetPage(t *testing.T) {
 	svc := service.NewAuthService(db, pgrepo.NewAccountRepository(), pgrepo.NewSessionRepository(),
 		pgrepo.NewRoleRepository(), m, "https://yap.test")
 	mux := http.NewServeMux()
-	webpages.New(svc).Register(mux)
-	handler.NewAuthHandler(svc, handler.NewLimiter(), false).Register(mux)
+	authH := handler.NewAuthHandler(svc, handler.NewLimiter(), false)
+	webpages.New(svc, authH.AllowResetConfirm).Register(mux)
+	authH.Register(mux)
 
 	if _, err := svc.Register(t.Context(), "ada@example.com", "correct horse battery", "Ada"); err != nil {
 		t.Fatal(err)
@@ -65,5 +66,12 @@ func TestResetPage(t *testing.T) {
 	}
 	if rec = do("POST", url.Values{"password": {"a brand new password"}}.Encode()); rec.Code != 410 {
 		t.Errorf("reuse = %d", rec.Code)
+	}
+	// 3 submits so far; fill the 10/hour budget per IP.
+	for i := 0; i < 7; i++ {
+		do("POST", "password=x")
+	}
+	if rec = do("POST", url.Values{"password": {"a brand new password"}}.Encode()); rec.Code != 429 {
+		t.Errorf("over limit = %d", rec.Code)
 	}
 }
