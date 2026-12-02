@@ -61,7 +61,7 @@ func (h *ProjectHandler) list(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	projects, err := h.svc.List(r.Context(), sess.WorkspaceID)
+	projects, err := h.svc.List(r.Context(), sess)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -84,7 +84,7 @@ func (h *ProjectHandler) create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	project, err := h.svc.Create(r.Context(), sess.WorkspaceID, service.CreateProjectInput{
+	project, err := h.svc.Create(r.Context(), sess, service.CreateProjectInput{
 		Name:        req.Name,
 		Description: req.Description,
 		Icon:        req.Icon,
@@ -138,7 +138,7 @@ func (h *ProjectHandler) get(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	project, err := h.svc.Get(r.Context(), sess.WorkspaceID, r.PathValue("id"))
+	project, err := h.svc.Get(r.Context(), sess, r.PathValue("id"))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -152,7 +152,7 @@ func (h *ProjectHandler) plans(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	plans, err := h.svc.Plans(r.Context(), sess.WorkspaceID, r.PathValue("id"))
+	plans, err := h.svc.Plans(r.Context(), sess, r.PathValue("id"))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -175,7 +175,7 @@ func (h *ProjectHandler) createPlan(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	plan, err := h.svc.CreatePlan(r.Context(), sess.WorkspaceID, r.PathValue("id"), service.CreatePlanInput{
+	plan, err := h.svc.CreatePlan(r.Context(), sess, r.PathValue("id"), service.CreatePlanInput{
 		Name:        req.Name,
 		Description: req.Description,
 		Icon:        req.Icon,
@@ -223,7 +223,7 @@ func (h *ProjectHandler) getPlan(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	plan, err := h.svc.GetPlan(r.Context(), sess.WorkspaceID, r.PathValue("id"), r.PathValue("planId"))
+	plan, err := h.svc.GetPlan(r.Context(), sess, r.PathValue("id"), r.PathValue("planId"))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -237,7 +237,7 @@ func (h *ProjectHandler) statuses(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	statuses, err := h.svc.Statuses(r.Context(), sess.WorkspaceID, r.PathValue("id"), r.PathValue("planId"))
+	statuses, err := h.svc.Statuses(r.Context(), sess, r.PathValue("id"), r.PathValue("planId"))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -265,7 +265,7 @@ func (h *ProjectHandler) createStatus(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	status, err := h.svc.CreateStatus(r.Context(), sess.WorkspaceID, r.PathValue("id"), r.PathValue("planId"), service.CreateStatusInput{
+	status, err := h.svc.CreateStatus(r.Context(), sess, r.PathValue("id"), r.PathValue("planId"), service.CreateStatusInput{
 		Title:       req.Title,
 		Description: req.Description,
 		Color:       req.Color,
@@ -296,7 +296,7 @@ func (h *ProjectHandler) updateStatus(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	status, err := h.svc.UpdateStatus(r.Context(), sess.WorkspaceID, r.PathValue("id"), r.PathValue("planId"), r.PathValue("statusId"), service.UpdateStatusInput{
+	status, err := h.svc.UpdateStatus(r.Context(), sess, r.PathValue("id"), r.PathValue("planId"), r.PathValue("statusId"), service.UpdateStatusInput{
 		Title:       req.Title,
 		Description: req.Description,
 		Color:       req.Color,
@@ -314,7 +314,7 @@ func (h *ProjectHandler) deleteStatus(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	if err := h.svc.DeleteStatus(r.Context(), sess.WorkspaceID, r.PathValue("id"), r.PathValue("planId"), r.PathValue("statusId")); err != nil {
+	if err := h.svc.DeleteStatus(r.Context(), sess, r.PathValue("id"), r.PathValue("planId"), r.PathValue("statusId")); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -336,7 +336,7 @@ func (h *ProjectHandler) moveStatus(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	err = h.svc.MoveStatus(r.Context(), sess.WorkspaceID, r.PathValue("id"), r.PathValue("planId"), r.PathValue("statusId"), req.Index)
+	err = h.svc.MoveStatus(r.Context(), sess, r.PathValue("id"), r.PathValue("planId"), r.PathValue("statusId"), req.Index)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -372,7 +372,7 @@ func (h *ProjectHandler) update(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	project, err := h.svc.Update(r.Context(), sess.WorkspaceID, r.PathValue("id"), service.UpdateProjectInput{
+	project, err := h.svc.Update(r.Context(), sess, r.PathValue("id"), service.UpdateProjectInput{
 		Name:        req.Name,
 		Description: req.Description,
 		Icon:        req.Icon,
@@ -391,7 +391,7 @@ func (h *ProjectHandler) delete(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	if err := h.svc.Delete(r.Context(), sess.WorkspaceID, r.PathValue("id")); err != nil {
+	if err := h.svc.Delete(r.Context(), sess, r.PathValue("id")); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -417,7 +417,7 @@ func (h *ProjectHandler) updatePlan(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	plan, err := h.svc.UpdatePlan(r.Context(), sess.WorkspaceID, r.PathValue("id"), r.PathValue("planId"), service.UpdatePlanInput{
+	plan, err := h.svc.UpdatePlan(r.Context(), sess, r.PathValue("id"), r.PathValue("planId"), service.UpdatePlanInput{
 		Name:        req.Name,
 		Description: req.Description,
 		Icon:        req.Icon,
@@ -435,7 +435,7 @@ func (h *ProjectHandler) deletePlan(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	if err := h.svc.DeletePlan(r.Context(), sess.WorkspaceID, r.PathValue("id"), r.PathValue("planId")); err != nil {
+	if err := h.svc.DeletePlan(r.Context(), sess, r.PathValue("id"), r.PathValue("planId")); err != nil {
 		writeError(w, r, err)
 		return
 	}

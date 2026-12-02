@@ -263,7 +263,7 @@ func TestTaskListUpcoming(t *testing.T) {
 	db := newTestDB(t)
 	repo := NewTaskRepository()
 	s := seedWorkspace(t, db, "owner")
-	colleague := addMember(t, db, s.WorkspaceID)
+	colleague := addMember(t, db, s)
 	foreign := seedWorkspace(t, db, "foreign")
 
 	p := seedProject(t, db, s.WorkspaceID, "Alpha", baseNow)

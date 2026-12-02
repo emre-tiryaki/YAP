@@ -25,6 +25,7 @@ var exportQueries = []struct {
 }{
 	{"users", `SELECT * FROM users WHERE id = ?`, byUser},
 	{"workspaces", `SELECT * FROM workspaces WHERE id = ? AND deleted_at IS NULL`, byWorkspace},
+	{"roles", `SELECT * FROM roles WHERE workspace_id = ? AND deleted_at IS NULL ORDER BY id`, byWorkspace},
 	{"memberships", `SELECT * FROM memberships WHERE workspace_id = ? AND left_at IS NULL ORDER BY id`, byWorkspace},
 	{"teams", `SELECT * FROM teams WHERE workspace_id = ? AND deleted_at IS NULL ORDER BY id`, byWorkspace},
 	{"team_members", `SELECT * FROM team_members WHERE workspace_id = ? AND removed_at IS NULL ORDER BY team_id, membership_id`, byWorkspace},

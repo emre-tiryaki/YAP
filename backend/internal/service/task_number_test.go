@@ -19,7 +19,7 @@ func TestProjectGetsUniqueIdentifiers(t *testing.T) {
 	}
 
 	// A deleted project frees its identifier.
-	if err := env.projects.Delete(context.Background(), env.session.WorkspaceID, a.ID); err != nil {
+	if err := env.projects.Delete(context.Background(), env.session, a.ID); err != nil {
 		t.Fatalf("Delete() error = %v", err)
 	}
 	if d := env.project(t, "Kitap Evi"); d.Identifier != "KIT" {
@@ -99,7 +99,7 @@ func TestUpdateProjectIdentifier(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := env.projects.Update(ctx, env.session.WorkspaceID, tt.project, UpdateProjectInput{Identifier: tt.input})
+			got, err := env.projects.Update(ctx, env.session, tt.project, UpdateProjectInput{Identifier: tt.input})
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("Update() error = %v, want %v", err, tt.wantErr)
 			}
@@ -111,7 +111,7 @@ func TestUpdateProjectIdentifier(t *testing.T) {
 	if !errors.Is(ErrIdentifierTaken, ErrConflict) {
 		t.Error("ErrIdentifierTaken must be a conflict (HTTP 409)")
 	}
-	if got, _ := env.projects.Get(ctx, env.session.WorkspaceID, second.ID); got.Identifier != "WEB" {
+	if got, _ := env.projects.Get(ctx, env.session, second.ID); got.Identifier != "WEB" {
 		t.Errorf("rejected updates changed the identifier to %q", got.Identifier)
 	}
 }
@@ -124,7 +124,7 @@ func TestSearchFindsTaskByKey(t *testing.T) {
 	tasks := NewTaskService(env.db, projectRepo, repository.NewTaskRepository(), repository.NewTaskActivityRepository())
 	search := NewSearchService(env.db, repository.NewSearchRepository())
 
-	project, err := projects.Create(ctx, env.session.WorkspaceID, CreateProjectInput{Name: "Website"})
+	project, err := projects.Create(ctx, env.session, CreateProjectInput{Name: "Website"})
 	if err != nil {
 		t.Fatal(err)
 	}

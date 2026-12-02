@@ -58,7 +58,7 @@ func (e aiEnv) connection(t *testing.T) model.AIConnection {
 
 func (e aiEnv) project(t *testing.T, name string) model.Project {
 	t.Helper()
-	p, err := e.projects.Create(e.ctx, e.session.WorkspaceID, CreateProjectInput{Name: name})
+	p, err := e.projects.Create(e.ctx, e.session, CreateProjectInput{Name: name})
 	if err != nil {
 		t.Fatalf("project Create() error = %v", err)
 	}

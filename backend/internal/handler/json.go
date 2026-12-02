@@ -69,6 +69,8 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "invalid_input"})
 	case errors.Is(err, service.ErrNotFound):
 		writeJSON(w, http.StatusNotFound, errorResponse{Error: "not_found"})
+	case errors.Is(err, service.ErrRoleInUse):
+		writeJSON(w, http.StatusConflict, errorResponse{Error: "role_in_use"})
 	case errors.Is(err, service.ErrConflict):
 		writeJSON(w, http.StatusConflict, errorResponse{Error: "conflict"})
 	case errors.Is(err, service.ErrForbidden):

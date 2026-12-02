@@ -59,12 +59,32 @@ func wantExecError(t *testing.T, db *sql.DB, query string, args ...any) {
 	}
 }
 
+// seedMembership inserts a membership with the given system role, creating the
+// workspace's role row on demand. It works before and after migration 015.
+func seedMembership(t *testing.T, db *sql.DB, id, workspaceID, userID, role string) {
+	t.Helper()
+	var hasRoleID int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('memberships') WHERE name = 'role_id'`).Scan(&hasRoleID); err != nil {
+		t.Fatal(err)
+	}
+	if hasRoleID == 0 {
+		mustExec(t, db, `INSERT INTO memberships (id, workspace_id, user_id, role, joined_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+			id, workspaceID, userID, role, ts, ts)
+		return
+	}
+	mustExec(t, db, `INSERT OR IGNORE INTO roles (id, workspace_id, name, system_key, permissions, created_at, updated_at)
+		VALUES (lower(hex(randomblob(18))), ?, ?, ?, '[]', ?, ?)`, workspaceID, role, role, ts, ts)
+	mustExec(t, db, `INSERT INTO memberships (id, workspace_id, user_id, role_id, joined_at, updated_at)
+		SELECT ?, ?, ?, id, ?, ? FROM roles WHERE workspace_id = ? AND system_key = ?`,
+		id, workspaceID, userID, ts, ts, workspaceID, role)
+}
+
 func seedBase(t *testing.T, db *sql.DB) {
 	t.Helper()
 	mustExec(t, db, `INSERT INTO users (id, display_name, created_at, updated_at) VALUES (?, 'u', ?, ?)`, idU1, ts, ts)
 	mustExec(t, db, `INSERT INTO workspaces (id, kind, name, created_at, updated_at) VALUES (?, 'team', 'w1', ?, ?)`, idW1, ts, ts)
 	mustExec(t, db, `INSERT INTO workspaces (id, kind, name, created_at, updated_at) VALUES (?, 'team', 'w2', ?, ?)`, idW2, ts, ts)
-	mustExec(t, db, `INSERT INTO memberships (id, workspace_id, user_id, role, joined_at, updated_at) VALUES (?, ?, ?, 'owner', ?, ?)`, idM1, idW1, idU1, ts, ts)
+	seedMembership(t, db, idM1, idW1, idU1, "owner")
 	mustExec(t, db, `INSERT INTO projects (id, workspace_id, name, created_at, updated_at) VALUES (?, ?, 'p', ?, ?)`, idP1, idW1, ts, ts)
 	mustExec(t, db, insertPlan, idL1, idW1, idP1, nil, "Main", ts, ts)
 	mustExec(t, db, insertStatus, idS1, idW1, idL1, ts)
@@ -136,7 +156,9 @@ func TestSchemaEnumChecks(t *testing.T) {
 		args  []any
 	}{
 		{"workspace kind", `INSERT INTO workspaces (id, kind, name, created_at, updated_at) VALUES (?, 'bogus', 'x', ?, ?)`, []any{idK1, ts, ts}},
-		{"membership role", `INSERT INTO memberships (id, workspace_id, user_id, role, joined_at, updated_at) VALUES (?, ?, ?, 'god', ?, ?)`, []any{idK1, idW2, idU1, ts, ts}},
+		{"role system key", `INSERT INTO roles (id, workspace_id, name, system_key, permissions, created_at, updated_at) VALUES (?, ?, 'x', 'god', '[]', ?, ?)`, []any{idK1, idW2, ts, ts}},
+		{"membership role of another workspace", `INSERT INTO memberships (id, workspace_id, user_id, role_id, joined_at, updated_at)
+			VALUES (?, ?, ?, (SELECT id FROM roles WHERE workspace_id = ? LIMIT 1), ?, ?)`, []any{idK1, idW2, idU1, idW1, ts, ts}},
 		{"status category", `INSERT INTO statuses (id, workspace_id, plan_id, title, color, category, position, updated_at) VALUES (?, ?, ?, 's', '#000', 'blocked', 'a1', ?)`, []any{idK1, idW1, idL1, ts}},
 	}
 	for _, tt := range tests {
@@ -171,16 +193,17 @@ func TestSchemaWorkspaceIsolation(t *testing.T) {
 func TestSchemaForeignKeysAreEnforced(t *testing.T) {
 	db := newSchemaDB(t)
 	wantExecError(t, db,
-		`INSERT INTO memberships (id, workspace_id, user_id, role, joined_at, updated_at) VALUES (?, ?, ?, 'owner', ?, ?)`,
-		idM1, idW1, idU1, ts, ts)
+		`INSERT INTO memberships (id, workspace_id, user_id, role_id, joined_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		idM1, idW1, idU1, idK1, ts, ts)
 }
 
 func TestSchemaMembershipUniquePerWorkspace(t *testing.T) {
 	db := newSchemaDB(t)
 	seedBase(t, db)
 	wantExecError(t, db,
-		`INSERT INTO memberships (id, workspace_id, user_id, role, joined_at, updated_at) VALUES (?, ?, ?, 'member', ?, ?)`,
-		idK1, idW1, idU1, ts, ts)
+		`INSERT INTO memberships (id, workspace_id, user_id, role_id, joined_at, updated_at)
+		 VALUES (?, ?, ?, (SELECT id FROM roles WHERE workspace_id = ? AND system_key = 'owner'), ?, ?)`,
+		idK1, idW1, idU1, idW1, ts, ts)
 }
 
 func TestSchemaTeamNameUniqueAmongActiveTeams(t *testing.T) {

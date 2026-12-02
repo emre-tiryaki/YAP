@@ -164,7 +164,7 @@ func TestNewPlansUseDefaultStatusNames(t *testing.T) {
 
 	titles := func(t *testing.T, projectID, planID string) string {
 		t.Helper()
-		statuses, err := env.projects.Statuses(ctx, env.session.WorkspaceID, projectID, planID)
+		statuses, err := env.projects.Statuses(ctx, env.session, projectID, planID)
 		if err != nil {
 			t.Fatalf("Statuses() error = %v", err)
 		}
@@ -175,7 +175,7 @@ func TestNewPlansUseDefaultStatusNames(t *testing.T) {
 		return strings.Join(out, ",")
 	}
 
-	project, err := env.projects.Create(ctx, env.session.WorkspaceID, CreateProjectInput{Name: "P", UserID: env.session.UserID})
+	project, err := env.projects.Create(ctx, env.session, CreateProjectInput{Name: "P", UserID: env.session.UserID})
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}
@@ -187,7 +187,7 @@ func TestNewPlansUseDefaultStatusNames(t *testing.T) {
 		t.Errorf("first plan statuses = %s, want Backlog,Doing,Done", got)
 	}
 
-	plan, err := env.projects.CreatePlan(ctx, env.session.WorkspaceID, project.ID, CreatePlanInput{Name: "Sprint", UserID: env.session.UserID})
+	plan, err := env.projects.CreatePlan(ctx, env.session, project.ID, CreatePlanInput{Name: "Sprint", UserID: env.session.UserID})
 	if err != nil {
 		t.Fatalf("CreatePlan() error = %v", err)
 	}
@@ -196,7 +196,7 @@ func TestNewPlansUseDefaultStatusNames(t *testing.T) {
 	}
 
 	// Without a user the built-in names are used.
-	other, err := env.projects.CreatePlan(ctx, env.session.WorkspaceID, project.ID, CreatePlanInput{Name: "Other"})
+	other, err := env.projects.CreatePlan(ctx, env.session, project.ID, CreatePlanInput{Name: "Other"})
 	if err != nil {
 		t.Fatalf("CreatePlan() error = %v", err)
 	}

@@ -27,6 +27,12 @@ type Session struct {
 	WorkspaceName string
 	WorkspaceKind string
 	MembershipID  string
+	RoleID        string
+	// RoleKey is the role's system key, "" for a custom role.
+	RoleKey     string
+	Permissions []string
+	// Bypass is true for owners and roles with access.bypass.
+	Bypass bool
 }
 
 // WorkspaceInfo is one workspace a user is a live member of.
@@ -35,6 +41,9 @@ type WorkspaceInfo struct {
 	Name         string
 	Kind         string
 	MembershipID string
+	RoleID       string
+	RoleName     string
+	Permissions  []string
 }
 
 // Profile is the editable identity shown for a session: the user's display

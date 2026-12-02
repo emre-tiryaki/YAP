@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/emre-tiryaki/YAP/backend/internal/model"
@@ -69,7 +70,7 @@ func TestSessionInsertMembershipRules(t *testing.T) {
 		role    string
 		wantErr bool
 	}{
-		{"duplicate membership", "member", true},
+		{"duplicate membership", s.RoleIDs[model.RoleMember], true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -84,8 +85,8 @@ func TestSessionInsertMembershipRules(t *testing.T) {
 	if err := repo.InserUser(ctx, db, other, baseNow); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.InsertMembership(ctx, db, model.NewID(), s.WorkspaceID, other.ID, "superuser", baseNow); err == nil {
-		t.Error("InsertMembership() expected an error for an invalid role")
+	if err := repo.InsertMembership(ctx, db, model.NewID(), s.WorkspaceID, other.ID, model.NewID(), baseNow); err == nil {
+		t.Error("InsertMembership() expected an error for an unknown role")
 	}
 }
 
@@ -115,8 +116,12 @@ func TestSessionPersonalSession(t *testing.T) {
 		WorkspaceID:   s.WorkspaceID,
 		WorkspaceName: "Personal",
 		MembershipID:  s.MembershipID,
+		RoleID:        s.RoleIDs[model.RoleOwner],
+		RoleKey:       model.RoleOwner,
+		Permissions:   model.AllPermissions,
+		Bypass:        true,
 	}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("PersonalSession() = %+v, want %+v", got, want)
 	}
 }

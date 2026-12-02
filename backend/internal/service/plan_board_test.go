@@ -10,7 +10,7 @@ import (
 
 func (e taskEnv) statuses(t *testing.T, projectID, planID string) []model.Status {
 	t.Helper()
-	statuses, err := e.projects.Statuses(context.Background(), e.session.WorkspaceID, projectID, planID)
+	statuses, err := e.projects.Statuses(context.Background(), e.session, projectID, planID)
 	if err != nil {
 		t.Fatalf("Statuses() error = %v", err)
 	}
@@ -61,7 +61,7 @@ func TestEveryNewPlanHasDoneStatus(t *testing.T) {
 	ctx := context.Background()
 	env := newTaskEnv(t)
 	project := env.project(t, "Alpha")
-	second, err := env.projects.CreatePlan(ctx, env.session.WorkspaceID, project.ID, CreatePlanInput{Name: "Second"})
+	second, err := env.projects.CreatePlan(ctx, env.session, project.ID, CreatePlanInput{Name: "Second"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +96,7 @@ func TestGetPlanCountsDoneTasks(t *testing.T) {
 		t.Fatalf("Delete() error = %v", err)
 	}
 
-	plan, err := env.projects.GetPlan(ctx, env.session.WorkspaceID, project.ID, planID)
+	plan, err := env.projects.GetPlan(ctx, env.session, project.ID, planID)
 	if err != nil {
 		t.Fatalf("GetPlan() error = %v", err)
 	}
@@ -119,7 +119,7 @@ func TestGetPlanNotFound(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := env.projects.GetPlan(ctx, env.session.WorkspaceID, tt.projectID, tt.planID)
+			_, err := env.projects.GetPlan(ctx, env.session, tt.projectID, tt.planID)
 			if !errors.Is(err, ErrNotFound) {
 				t.Errorf("GetPlan() error = %v, want ErrNotFound", err)
 			}
@@ -133,7 +133,7 @@ func TestCreateStatusAppendsAfterLastColumn(t *testing.T) {
 	project := env.project(t, "Alpha")
 	planID := env.planOf(t, project.ID)
 
-	created, err := env.projects.CreateStatus(ctx, env.session.WorkspaceID, project.ID, planID, CreateStatusInput{
+	created, err := env.projects.CreateStatus(ctx, env.session, project.ID, planID, CreateStatusInput{
 		Title: "  Review  ", Description: "  Waiting for review  ", Color: "#A855F7", Category: model.StatusInProgress,
 	})
 	if err != nil {
@@ -175,7 +175,7 @@ func TestCreateStatusValidation(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := env.projects.CreateStatus(ctx, env.session.WorkspaceID, project.ID, tt.planID, tt.in)
+			_, err := env.projects.CreateStatus(ctx, env.session, project.ID, tt.planID, tt.in)
 			if !errors.Is(err, tt.want) {
 				t.Errorf("CreateStatus() error = %v, want %v", err, tt.want)
 			}
@@ -203,7 +203,7 @@ func TestTaskCreateRejectsStatusOfAnotherPlan(t *testing.T) {
 	ctx := context.Background()
 	env := newTaskEnv(t)
 	project := env.project(t, "Alpha")
-	second, err := env.projects.CreatePlan(ctx, env.session.WorkspaceID, project.ID, CreatePlanInput{Name: "Second"})
+	second, err := env.projects.CreatePlan(ctx, env.session, project.ID, CreatePlanInput{Name: "Second"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,7 +254,7 @@ func TestTaskMove(t *testing.T) {
 					t.Errorf("target = %v, want %v", got, tt.wantTarget)
 				}
 			}
-			plan, err := env.projects.GetPlan(ctx, env.session.WorkspaceID, project.ID, planID)
+			plan, err := env.projects.GetPlan(ctx, env.session, project.ID, planID)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -290,7 +290,7 @@ func TestTaskMoveErrors(t *testing.T) {
 	ctx := context.Background()
 	env := newTaskEnv(t)
 	project := env.project(t, "Alpha")
-	second, err := env.projects.CreatePlan(ctx, env.session.WorkspaceID, project.ID, CreatePlanInput{Name: "Second"})
+	second, err := env.projects.CreatePlan(ctx, env.session, project.ID, CreatePlanInput{Name: "Second"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -404,7 +404,7 @@ func TestMoveStatus(t *testing.T) {
 			statuses := env.statuses(t, project.ID, planID)
 			task := env.createTasks(t, project.ID, "a")[0]
 
-			if err := env.projects.MoveStatus(ctx, env.session.WorkspaceID, project.ID, planID, statuses[tt.status].ID, tt.index); err != nil {
+			if err := env.projects.MoveStatus(ctx, env.session, project.ID, planID, statuses[tt.status].ID, tt.index); err != nil {
 				t.Fatalf("MoveStatus() error = %v", err)
 			}
 			if got := env.statusTitles(t, project.ID, planID); !equalStrings(got, tt.want) {
@@ -427,7 +427,7 @@ func TestMoveStatusRepeatedlyBetweenSameNeighbours(t *testing.T) {
 
 	for i := 0; i < 50; i++ {
 		s := statuses[1+i%2]
-		if err := env.projects.MoveStatus(ctx, env.session.WorkspaceID, project.ID, planID, s.ID, 1); err != nil {
+		if err := env.projects.MoveStatus(ctx, env.session, project.ID, planID, s.ID, 1); err != nil {
 			t.Fatalf("move %d: %v", i, err)
 		}
 	}
@@ -441,7 +441,7 @@ func TestMoveStatusErrors(t *testing.T) {
 	env := newTaskEnv(t)
 	project := env.project(t, "Alpha")
 	planID := env.planOf(t, project.ID)
-	second, err := env.projects.CreatePlan(ctx, env.session.WorkspaceID, project.ID, CreatePlanInput{Name: "Second"})
+	second, err := env.projects.CreatePlan(ctx, env.session, project.ID, CreatePlanInput{Name: "Second"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -460,7 +460,7 @@ func TestMoveStatusErrors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := env.projects.MoveStatus(ctx, env.session.WorkspaceID, tt.projectID, tt.planID, tt.statusID, 0)
+			err := env.projects.MoveStatus(ctx, env.session, tt.projectID, tt.planID, tt.statusID, 0)
 			if !errors.Is(err, ErrNotFound) {
 				t.Errorf("MoveStatus() error = %v, want ErrNotFound", err)
 			}
@@ -494,12 +494,12 @@ func TestUpdateStatus(t *testing.T) {
 			planID := env.planOf(t, project.ID)
 			todo := env.statuses(t, project.ID, planID)[0]
 			if tt.initial != "" {
-				if _, err := env.projects.UpdateStatus(ctx, env.session.WorkspaceID, project.ID, planID, todo.ID, UpdateStatusInput{Description: str(tt.initial)}); err != nil {
+				if _, err := env.projects.UpdateStatus(ctx, env.session, project.ID, planID, todo.ID, UpdateStatusInput{Description: str(tt.initial)}); err != nil {
 					t.Fatalf("seed description error = %v", err)
 				}
 			}
 
-			got, err := env.projects.UpdateStatus(ctx, env.session.WorkspaceID, project.ID, planID, todo.ID, tt.in)
+			got, err := env.projects.UpdateStatus(ctx, env.session, project.ID, planID, todo.ID, tt.in)
 			if err != nil {
 				t.Fatalf("UpdateStatus() error = %v", err)
 			}
@@ -521,7 +521,7 @@ func TestUpdateStatusErrors(t *testing.T) {
 	env := newTaskEnv(t)
 	project := env.project(t, "Alpha")
 	planID := env.planOf(t, project.ID)
-	second, err := env.projects.CreatePlan(ctx, env.session.WorkspaceID, project.ID, CreatePlanInput{Name: "Second"})
+	second, err := env.projects.CreatePlan(ctx, env.session, project.ID, CreatePlanInput{Name: "Second"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -546,7 +546,7 @@ func TestUpdateStatusErrors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := env.projects.UpdateStatus(ctx, env.session.WorkspaceID, tt.projectID, tt.planID, tt.statusID, tt.in)
+			_, err := env.projects.UpdateStatus(ctx, env.session, tt.projectID, tt.planID, tt.statusID, tt.in)
 			if !errors.Is(err, tt.want) {
 				t.Errorf("UpdateStatus() error = %v, want %v", err, tt.want)
 			}
@@ -574,7 +574,7 @@ func TestDeleteStatusRemovesItsTasks(t *testing.T) {
 		}
 	}
 
-	if err := env.projects.DeleteStatus(ctx, env.session.WorkspaceID, project.ID, planID, todo.ID); err != nil {
+	if err := env.projects.DeleteStatus(ctx, env.session, project.ID, planID, todo.ID); err != nil {
 		t.Fatalf("DeleteStatus() error = %v", err)
 	}
 
@@ -609,13 +609,13 @@ func TestDeleteStatusAllowsDoneWhenAnotherDoneRemains(t *testing.T) {
 	project := env.project(t, "Alpha")
 	planID := env.planOf(t, project.ID)
 	done := env.statuses(t, project.ID, planID)[2]
-	if _, err := env.projects.CreateStatus(ctx, env.session.WorkspaceID, project.ID, planID, CreateStatusInput{
+	if _, err := env.projects.CreateStatus(ctx, env.session, project.ID, planID, CreateStatusInput{
 		Title: "Shipped", Color: "#000000", Category: model.StatusDone,
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := env.projects.DeleteStatus(ctx, env.session.WorkspaceID, project.ID, planID, done.ID); err != nil {
+	if err := env.projects.DeleteStatus(ctx, env.session, project.ID, planID, done.ID); err != nil {
 		t.Fatalf("DeleteStatus() error = %v", err)
 	}
 }
@@ -625,7 +625,7 @@ func TestDeleteStatusErrors(t *testing.T) {
 	env := newTaskEnv(t)
 	project := env.project(t, "Alpha")
 	planID := env.planOf(t, project.ID)
-	second, err := env.projects.CreatePlan(ctx, env.session.WorkspaceID, project.ID, CreatePlanInput{Name: "Second"})
+	second, err := env.projects.CreatePlan(ctx, env.session, project.ID, CreatePlanInput{Name: "Second"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -646,7 +646,7 @@ func TestDeleteStatusErrors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := env.projects.DeleteStatus(ctx, env.session.WorkspaceID, tt.projectID, tt.planID, tt.statusID)
+			err := env.projects.DeleteStatus(ctx, env.session, tt.projectID, tt.planID, tt.statusID)
 			if !errors.Is(err, tt.want) {
 				t.Errorf("DeleteStatus() error = %v, want %v", err, tt.want)
 			}

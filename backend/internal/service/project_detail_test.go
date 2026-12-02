@@ -12,7 +12,7 @@ import (
 func TestProjectGet(t *testing.T) {
 	ctx := context.Background()
 	env := newTaskEnv(t)
-	project, err := env.projects.Create(ctx, env.session.WorkspaceID, CreateProjectInput{Name: "Alpha", Description: "text"})
+	project, err := env.projects.Create(ctx, env.session, CreateProjectInput{Name: "Alpha", Description: "text"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +29,7 @@ func TestProjectGet(t *testing.T) {
 	if err := repository.NewSessionRepository().InsertWorkspace(ctx, env.db, otherWorkspace, model.KindPersonal, "Other", nowUTC()); err != nil {
 		t.Fatal(err)
 	}
-	foreign, err := env.projects.Create(ctx, otherWorkspace, CreateProjectInput{Name: "foreign"})
+	foreign, err := env.projects.Create(ctx, inWorkspace(env.session, otherWorkspace), CreateProjectInput{Name: "foreign"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestProjectGet(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := env.projects.Get(ctx, env.session.WorkspaceID, tt.projectID)
+			got, err := env.projects.Get(ctx, env.session, tt.projectID)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("Get() error = %v, want %v", err, tt.wantErr)
 			}
@@ -76,7 +76,7 @@ func TestProjectPlans(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := env.projects.Plans(ctx, env.session.WorkspaceID, project.ID)
+	got, err := env.projects.Plans(ctx, env.session, project.ID)
 	if err != nil {
 		t.Fatalf("Plans() error = %v", err)
 	}
@@ -108,7 +108,7 @@ func TestProjectPlansNotFound(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := env.projects.Plans(ctx, env.session.WorkspaceID, tt.projectID)
+			_, err := env.projects.Plans(ctx, env.session, tt.projectID)
 			if !errors.Is(err, ErrNotFound) {
 				t.Errorf("Plans() error = %v, want ErrNotFound", err)
 			}
@@ -129,7 +129,7 @@ func TestProjectPlansSkipsArchivedAndDeleted(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := env.projects.Plans(ctx, env.session.WorkspaceID, project.ID)
+	got, err := env.projects.Plans(ctx, env.session, project.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestProjectCreatePlan(t *testing.T) {
 	env := newTaskEnv(t)
 	project := env.project(t, "Alpha")
 
-	plan, err := env.projects.CreatePlan(ctx, env.session.WorkspaceID, project.ID, CreatePlanInput{Name: "  Sprint 1 ", Description: " notes "})
+	plan, err := env.projects.CreatePlan(ctx, env.session, project.ID, CreatePlanInput{Name: "  Sprint 1 ", Description: " notes "})
 	if err != nil {
 		t.Fatalf("CreatePlan() error = %v", err)
 	}
@@ -198,7 +198,7 @@ func TestProjectCreatePlanErrors(t *testing.T) {
 	if err := repository.NewSessionRepository().InsertWorkspace(ctx, env.db, otherWorkspace, model.KindPersonal, "Other", nowUTC()); err != nil {
 		t.Fatal(err)
 	}
-	foreign, err := env.projects.Create(ctx, otherWorkspace, CreateProjectInput{Name: "foreign"})
+	foreign, err := env.projects.Create(ctx, inWorkspace(env.session, otherWorkspace), CreateProjectInput{Name: "foreign"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +219,7 @@ func TestProjectCreatePlanErrors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, err := env.projects.CreatePlan(ctx, env.session.WorkspaceID, tt.projectID, tt.in); !errors.Is(err, tt.wantErr) {
+			if _, err := env.projects.CreatePlan(ctx, env.session, tt.projectID, tt.in); !errors.Is(err, tt.wantErr) {
 				t.Errorf("CreatePlan() error = %v, want %v", err, tt.wantErr)
 			}
 		})
@@ -235,7 +235,7 @@ func TestProjectCreatePlanReusesDeletedName(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := env.projects.CreatePlan(ctx, env.session.WorkspaceID, project.ID, CreatePlanInput{Name: "Sprint"}); err != nil {
+	if _, err := env.projects.CreatePlan(ctx, env.session, project.ID, CreatePlanInput{Name: "Sprint"}); err != nil {
 		t.Errorf("CreatePlan() error = %v, want nil for a name only used by a deleted plan", err)
 	}
 }

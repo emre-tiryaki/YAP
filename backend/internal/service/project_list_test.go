@@ -13,7 +13,7 @@ func TestProjectListEmpty(t *testing.T) {
 	db, session := newTestDB(t)
 	svc := NewProjectService(db, repository.NewProjectRepository(), repository.NewSettingsRepository())
 
-	got, err := svc.List(context.Background(), session.WorkspaceID)
+	got, err := svc.List(context.Background(), session)
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
 	}
@@ -38,7 +38,7 @@ func TestProjectCreateTrimsAndPersistsFields(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p, err := svc.Create(ctx, session.WorkspaceID, tt.input)
+			p, err := svc.Create(ctx, session, tt.input)
 			if err != nil {
 				t.Fatalf("Create() error = %v", err)
 			}
@@ -56,7 +56,7 @@ func TestProjectCreateWhitespaceNameIsInvalid(t *testing.T) {
 	db, session := newTestDB(t)
 	svc := NewProjectService(db, repository.NewProjectRepository(), repository.NewSettingsRepository())
 
-	_, err := svc.Create(context.Background(), session.WorkspaceID, CreateProjectInput{Name: "   "})
+	_, err := svc.Create(context.Background(), session, CreateProjectInput{Name: "   "})
 	if err == nil {
 		t.Fatal("Create() expected an error for a whitespace-only name")
 	}
@@ -67,7 +67,7 @@ func TestProjectCreateAddsDefaultPlan(t *testing.T) {
 	db, session := newTestDB(t)
 	svc := NewProjectService(db, repository.NewProjectRepository(), repository.NewSettingsRepository())
 
-	p, err := svc.Create(ctx, session.WorkspaceID, CreateProjectInput{Name: "Board"})
+	p, err := svc.Create(ctx, session, CreateProjectInput{Name: "Board"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestProjectCreateDefaultStatusOrderAndCategories(t *testing.T) {
 	db, session := newTestDB(t)
 	svc := NewProjectService(db, repository.NewProjectRepository(), repository.NewSettingsRepository())
 
-	p, err := svc.Create(ctx, session.WorkspaceID, CreateProjectInput{Name: "Board"})
+	p, err := svc.Create(ctx, session, CreateProjectInput{Name: "Board"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,10 +153,10 @@ func TestProjectCreateDefaultStatusOrderAndCategories(t *testing.T) {
 
 func TestProjectCreateRollsBackOnFailure(t *testing.T) {
 	ctx := context.Background()
-	db, _ := newTestDB(t)
+	db, session := newTestDB(t)
 	svc := NewProjectService(db, repository.NewProjectRepository(), repository.NewSettingsRepository())
 
-	_, err := svc.Create(ctx, model.NewID(), CreateProjectInput{Name: "orphan"})
+	_, err := svc.Create(ctx, inWorkspace(session, model.NewID()), CreateProjectInput{Name: "orphan"})
 	if err == nil {
 		t.Fatal("Create() expected an error for an unknown workspace")
 	}
@@ -184,19 +184,19 @@ func TestProjectListIsWorkspaceScopedAndNewestFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	older, err := svc.Create(ctx, session.WorkspaceID, CreateProjectInput{Name: "older"})
+	older, err := svc.Create(ctx, session, CreateProjectInput{Name: "older"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	newer, err := svc.Create(ctx, session.WorkspaceID, CreateProjectInput{Name: "newer"})
+	newer, err := svc.Create(ctx, session, CreateProjectInput{Name: "newer"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Create(ctx, otherWorkspace, CreateProjectInput{Name: "foreign"}); err != nil {
+	if _, err := svc.Create(ctx, inWorkspace(session, otherWorkspace), CreateProjectInput{Name: "foreign"}); err != nil {
 		t.Fatal(err)
 	}
 
-	got, err := svc.List(ctx, session.WorkspaceID)
+	got, err := svc.List(ctx, session)
 	if err != nil {
 		t.Fatal(err)
 	}

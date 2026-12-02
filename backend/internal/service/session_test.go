@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
 	"github.com/emre-tiryaki/YAP/backend/internal/repository"
@@ -10,11 +11,11 @@ import (
 func TestSessionBootstrapIsIdempotent(t *testing.T) {
 	db, first := newTestDB(t)
 
-	second, err := NewSessionService(db, repository.NewSessionRepository()).Bootstrap(context.Background(), "other")
+	second, err := NewSessionService(db, repository.NewSessionRepository(), repository.NewRoleRepository()).Bootstrap(context.Background(), "other")
 	if err != nil {
 		t.Fatalf("second bootstrap() error = %v", err)
 	}
-	if first != second {
+	if !reflect.DeepEqual(first, second) {
 		t.Errorf("session changed: first = %+v, second = %+v", first, second)
 	}
 }

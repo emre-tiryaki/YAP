@@ -45,6 +45,9 @@ func (s *WorkspaceService) Get(ctx context.Context, session model.Session) (mode
 
 // Update renames the session's user and/or workspace.
 func (s *WorkspaceService) Update(ctx context.Context, session model.Session, in UpdateProfileInput) (model.Profile, error) {
+	if err := require(session, model.PermWorkspaceManage); err != nil {
+		return model.Profile{}, err
+	}
 	if in.DisplayName == nil && in.WorkspaceName == nil {
 		return model.Profile{}, fmt.Errorf("%w: nothing to update", ErrInvalidInput)
 	}

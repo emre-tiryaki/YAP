@@ -108,6 +108,9 @@ func (s *TaskService) attachLabels(ctx context.Context, q database.DBTX, workspa
 }
 
 func (s *TaskService) Create(ctx context.Context, session model.Session, projectID string, in CreateTaskInput) (model.Task, error) {
+	if err := require(session, model.PermTaskCreate); err != nil {
+		return model.Task{}, err
+	}
 	title := strings.TrimSpace(in.Title)
 	if title == "" {
 		return model.Task{}, fmt.Errorf("%w: title is required", ErrInvalidInput)
@@ -276,6 +279,9 @@ func (s *TaskService) ListByPlan(ctx context.Context, session model.Session, pro
 // Move places a task at in.Index inside in.StatusID of its own plan. Only the
 // moved row is written; its position is the midpoint of its new neighbours.
 func (s *TaskService) Move(ctx context.Context, session model.Session, taskID string, in MoveTaskInput) error {
+	if err := require(session, model.PermTaskEdit); err != nil {
+		return err
+	}
 	statusID := strings.TrimSpace(in.StatusID)
 	if statusID == "" {
 		return fmt.Errorf("%w: status_id is required", ErrInvalidInput)
@@ -330,6 +336,9 @@ func (s *TaskService) Move(ctx context.Context, session model.Session, taskID st
 // Delete soft-deletes a task together with its subtasks and closes their
 // assignments, so every affected row carries its own deletion record.
 func (s *TaskService) Delete(ctx context.Context, session model.Session, taskID string) error {
+	if err := require(session, model.PermTaskDelete); err != nil {
+		return err
+	}
 	return database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
 		if _, _, err := s.tasks.Placement(ctx, tx, session.WorkspaceID, taskID); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
@@ -359,6 +368,9 @@ type UpdateTaskInput struct {
 // Update changes the title, description, due date and/or priority of a task. Its
 // placement (plan, status, position) is left alone; use Move for that.
 func (s *TaskService) Update(ctx context.Context, session model.Session, taskID string, in UpdateTaskInput) (model.Task, error) {
+	if err := require(session, model.PermTaskEdit); err != nil {
+		return model.Task{}, err
+	}
 	if in.Title == nil && in.Description == nil && !in.DueDateSet && !in.StartDateSet && in.Priority == nil && in.LabelIDs == nil {
 		return model.Task{}, fmt.Errorf("%w: nothing to update", ErrInvalidInput)
 	}
@@ -493,6 +505,9 @@ func (s *TaskService) Update(ctx context.Context, session model.Session, taskID 
 // plan, in the plan's first todo status. Subtasks are one level deep: a
 // subtask cannot have subtasks of its own, which also rules out cycles.
 func (s *TaskService) CreateSubtask(ctx context.Context, session model.Session, parentID, title string) (model.Task, error) {
+	if err := require(session, model.PermTaskCreate); err != nil {
+		return model.Task{}, err
+	}
 	title = strings.TrimSpace(title)
 	if title == "" {
 		return model.Task{}, fmt.Errorf("%w: title is required", ErrInvalidInput)
@@ -561,6 +576,9 @@ func (s *TaskService) Subtasks(ctx context.Context, session model.Session, paren
 // a done-category status does not finish it. A task already in the wanted
 // state is left untouched.
 func (s *TaskService) SetDone(ctx context.Context, session model.Session, taskID string, done bool) (model.Task, error) {
+	if err := require(session, model.PermTaskEdit); err != nil {
+		return model.Task{}, err
+	}
 	var task model.Task
 	err := database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
 		var err error

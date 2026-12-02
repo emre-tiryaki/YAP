@@ -40,7 +40,7 @@ func newTestEnv(t *testing.T) testEnv {
 	}
 	t.Cleanup(func() { db.Close() })
 
-	sessionSvc := service.NewSessionService(db, repository.NewSessionRepository())
+	sessionSvc := service.NewSessionService(db, repository.NewSessionRepository(), repository.NewRoleRepository())
 	session, err := sessionSvc.Bootstrap(ctx, "tester")
 	if err != nil {
 		t.Fatalf("Bootstrap() error = %v", err)
@@ -62,6 +62,7 @@ func newTestEnv(t *testing.T) testEnv {
 	NewTaskHandler(sessions, taskSvc).Register(mux)
 	NewCommentHandler(sessions, commentSvc).Register(mux)
 	NewLabelHandler(sessions, labelSvc).Register(mux)
+	NewRoleHandler(sessions, service.NewRoleService(db, repository.NewRoleRepository())).Register(mux)
 
 	store, err := storage.NewFS(t.TempDir())
 	if err != nil {
@@ -97,7 +98,7 @@ func newTestEnv(t *testing.T) testEnv {
 }
 
 // wsRoute matches the workspace-scoped route prefixes; ws prefixes them with the personal workspace.
-var wsRoute = regexp.MustCompile(`^/api/(projects|tasks|comments|labels|resources|workspace|search)\b`)
+var wsRoute = regexp.MustCompile(`^/api/(projects|tasks|comments|labels|resources|workspace|search|roles)\b`)
 
 func (e testEnv) ws(path string) string {
 	return wsRoute.ReplaceAllString(path, "/api/w/"+e.session.WorkspaceID+"/$1")

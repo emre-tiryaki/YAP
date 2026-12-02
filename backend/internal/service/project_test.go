@@ -23,7 +23,7 @@ func TestProjectCreate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := svc.Create(context.Background(), session.WorkspaceID, tt.input)
+			_, err := svc.Create(context.Background(), session, tt.input)
 			if !errors.Is(err, tt.wantErr) {
 				t.Errorf("Create() error = %v, want %v", err, tt.wantErr)
 			}
@@ -36,7 +36,7 @@ func TestProjectCreateAddsDefaultStatuses(t *testing.T) {
 	db, session := newTestDB(t)
 	svc := NewProjectService(db, repository.NewProjectRepository(), repository.NewSettingsRepository())
 
-	project, err := svc.Create(ctx, session.WorkspaceID, CreateProjectInput{Name: "Backend"})
+	project, err := svc.Create(ctx, session, CreateProjectInput{Name: "Backend"})
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}
@@ -52,7 +52,7 @@ func TestProjectCreateAddsDefaultStatuses(t *testing.T) {
 		t.Errorf("statuses = %d, want %d", count, len(defaultStatuses))
 	}
 
-	projects, err := svc.List(ctx, session.WorkspaceID)
+	projects, err := svc.List(ctx, session)
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
 	}

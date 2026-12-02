@@ -45,7 +45,8 @@ func main() {
 	taskRepo := repository.NewTaskRepository()
 	commentRepo := repository.NewCommentRepository()
 
-	sessionSvc := service.NewSessionService(db, sessionRepo)
+	roleRepo := repository.NewRoleRepository()
+	sessionSvc := service.NewSessionService(db, sessionRepo, roleRepo)
 	session, err := sessionSvc.Bootstrap(ctx, cfg.DisplayName)
 	if err != nil {
 		log.Fatalf("Session error: %v", err)
@@ -98,6 +99,7 @@ func main() {
 	handler.NewTaskHandler(sessions, taskSvc).Register(mux)
 	handler.NewCommentHandler(sessions, commentSvc).Register(mux)
 	handler.NewLabelHandler(sessions, labelSvc).Register(mux)
+	handler.NewRoleHandler(sessions, service.NewRoleService(db, roleRepo)).Register(mux)
 	handler.NewResourceHandler(sessions, resourceSvc).Register(mux)
 	handler.NewRepositoryHandler(sessions, repositorySvc).Register(mux)
 	handler.NewGitHubHandler(session, githubSvc).Register(mux)

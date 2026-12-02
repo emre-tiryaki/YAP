@@ -978,6 +978,9 @@ func (s *ResourceService) requireTask(ctx context.Context, q database.DBTX, work
 
 // Link links a live resource to a task. Linking twice is a no-op.
 func (s *ResourceService) Link(ctx context.Context, session model.Session, taskID, resourceID string) error {
+	if err := require(session, model.PermTaskEdit); err != nil {
+		return err
+	}
 	return database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
 		task, err := s.requireTask(ctx, tx, session.WorkspaceID, taskID)
 		if err != nil {
@@ -999,6 +1002,9 @@ func (s *ResourceService) Link(ctx context.Context, session model.Session, taskI
 
 // Unlink removes a link; removing a missing link is a no-op.
 func (s *ResourceService) Unlink(ctx context.Context, session model.Session, taskID, resourceID string) error {
+	if err := require(session, model.PermTaskEdit); err != nil {
+		return err
+	}
 	return database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
 		task, err := s.requireTask(ctx, tx, session.WorkspaceID, taskID)
 		if err != nil {

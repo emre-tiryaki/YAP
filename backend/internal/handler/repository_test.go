@@ -107,7 +107,7 @@ func newRepoHandlerEnv(t *testing.T, git *repofetch.Git, api *repoAPI) repoEnv {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	sessionSvc := service.NewSessionService(db, repository.NewSessionRepository())
+	sessionSvc := service.NewSessionService(db, repository.NewSessionRepository(), repository.NewRoleRepository())
 	session, err := sessionSvc.Bootstrap(ctx, "tester")
 	if err != nil {
 		t.Fatal(err)

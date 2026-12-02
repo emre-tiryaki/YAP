@@ -15,19 +15,20 @@ type SessionRepository interface {
 	FirstUser(ctx context.Context, q database.DBTX) (model.User, error)
 	InserUser(ctx context.Context, q database.DBTX, u model.User, now string) error
 	InsertWorkspace(ctx context.Context, q database.DBTX, id, kind, name, now string) error
-	InsertMembership(ctx context.Context, q database.DBTX, id, workspaceID, userID, role, now string) error
+	InsertMembership(ctx context.Context, q database.DBTX, id, workspaceID, userID, roleID, now string) error
 	PersonalSession(ctx context.Context, q database.DBTX, u model.User) (model.Session, error)
 	SessionForWorkspace(ctx context.Context, q database.DBTX, userID, workspaceID string) (model.Session, error)
 	UserWorkspaces(ctx context.Context, q database.DBTX, userID string) ([]model.WorkspaceInfo, error)
 }
 
 type SesionService struct {
-	db   *sql.DB
-	repo SessionRepository
+	db    *sql.DB
+	repo  SessionRepository
+	roles RoleRepository
 }
 
-func NewSessionService(db *sql.DB, repo SessionRepository) *SesionService {
-	return &SesionService{db: db, repo: repo}
+func NewSessionService(db *sql.DB, repo SessionRepository, roles RoleRepository) *SesionService {
+	return &SesionService{db: db, repo: repo, roles: roles}
 }
 
 // Bootstrap returns the local user's personal workspace session,
@@ -55,7 +56,11 @@ func (s *SesionService) Bootstrap(ctx context.Context, displayName string) (mode
 		if err := s.repo.InsertWorkspace(ctx, tx, workspaceID, model.KindPersonal, personalWorkspaceName, now); err != nil {
 			return err
 		}
-		if err := s.repo.InsertMembership(ctx, tx, model.NewID(), workspaceID, user.ID, model.RoleOwner, now); err != nil {
+		ownerRoleID, err := seedRoles(ctx, tx, s.roles, workspaceID, now)
+		if err != nil {
+			return err
+		}
+		if err := s.repo.InsertMembership(ctx, tx, model.NewID(), workspaceID, user.ID, ownerRoleID, now); err != nil {
 			return err
 		}
 		session, err = s.repo.PersonalSession(ctx, tx, user)
@@ -79,4 +84,23 @@ func (s *SesionService) ForWorkspace(ctx context.Context, userID, workspaceID st
 
 func (s *SesionService) Workspaces(ctx context.Context, userID string) ([]model.WorkspaceInfo, error) {
 	return s.repo.UserWorkspaces(ctx, s.db, userID)
+}
+
+// seedRoles creates the four system roles of a new workspace and returns the
+// owner role's id. Call it in the transaction that creates the workspace.
+func seedRoles(ctx context.Context, q database.DBTX, repo RoleRepository, workspaceID, now string) (string, error) {
+	var ownerID string
+	for _, sr := range model.SeedRoles {
+		r := model.Role{
+			ID: model.NewID(), WorkspaceID: workspaceID, Name: sr.Name, SystemKey: sr.Key,
+			Permissions: sr.Permissions, CreatedAt: now, UpdatedAt: now,
+		}
+		if err := repo.Insert(ctx, q, r); err != nil {
+			return "", err
+		}
+		if sr.Key == model.RoleOwner {
+			ownerID = r.ID
+		}
+	}
+	return ownerID, nil
 }

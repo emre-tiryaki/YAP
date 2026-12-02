@@ -70,6 +70,9 @@ func (s *LabelService) List(ctx context.Context, session model.Session, projectI
 // Create adds a label at the end of the project's labels. The name is unique
 // within the project and the colour is one of model.LabelColors.
 func (s *LabelService) Create(ctx context.Context, session model.Session, projectID string, in CreateLabelInput) (model.Label, error) {
+	if err := require(session, model.PermLabelManage); err != nil {
+		return model.Label{}, err
+	}
 	name, err := normalizeLabelName(in.Name)
 	if err != nil {
 		return model.Label{}, err
@@ -103,6 +106,9 @@ func (s *LabelService) Create(ctx context.Context, session model.Session, projec
 
 // Update renames or recolours a label.
 func (s *LabelService) Update(ctx context.Context, session model.Session, labelID string, in UpdateLabelInput) (model.Label, error) {
+	if err := require(session, model.PermLabelManage); err != nil {
+		return model.Label{}, err
+	}
 	if in.Name == nil && in.Color == nil {
 		return model.Label{}, fmt.Errorf("%w: nothing to update", ErrInvalidInput)
 	}
@@ -144,6 +150,9 @@ func (s *LabelService) Update(ctx context.Context, session model.Session, labelI
 
 // Delete soft-deletes a label and removes it from its tasks.
 func (s *LabelService) Delete(ctx context.Context, session model.Session, labelID string) error {
+	if err := require(session, model.PermLabelManage); err != nil {
+		return err
+	}
 	return database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
 		if _, err := s.getLabel(ctx, tx, session.WorkspaceID, labelID); err != nil {
 			return err

@@ -30,6 +30,9 @@ func (s *TaskService) Relations(ctx context.Context, session model.Session, task
 // AddRelation makes taskID block, relate to or duplicate relatedID. Both
 // events (one per task) are logged in the same transaction.
 func (s *TaskService) AddRelation(ctx context.Context, session model.Session, taskID, relatedID string, kind model.RelationKind) error {
+	if err := require(session, model.PermTaskEdit); err != nil {
+		return err
+	}
 	relatedID = strings.TrimSpace(relatedID)
 	if !kind.Valid() {
 		return fmt.Errorf("%w: relation kind", ErrInvalidInput)
@@ -76,6 +79,9 @@ func (s *TaskService) AddRelation(ctx context.Context, session model.Session, ta
 // RemoveRelation closes the relation between two tasks, whichever of them
 // holds it.
 func (s *TaskService) RemoveRelation(ctx context.Context, session model.Session, taskID, relatedID string) error {
+	if err := require(session, model.PermTaskEdit); err != nil {
+		return err
+	}
 	return database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
 		_, title, err := s.activity.TaskSummary(ctx, tx, session.WorkspaceID, taskID)
 		if err != nil {

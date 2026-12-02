@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/emre-tiryaki/YAP/backend/internal/repository"
@@ -11,13 +12,13 @@ import (
 func TestSessionForWorkspace(t *testing.T) {
 	ctx := context.Background()
 	db, session := newTestDB(t)
-	svc := NewSessionService(db, repository.NewSessionRepository())
+	svc := NewSessionService(db, repository.NewSessionRepository(), repository.NewRoleRepository())
 
 	got, err := svc.ForWorkspace(ctx, session.UserID, session.WorkspaceID)
 	if err != nil {
 		t.Fatalf("ForWorkspace() error = %v", err)
 	}
-	if got != session {
+	if !reflect.DeepEqual(got, session) {
 		t.Errorf("ForWorkspace() = %+v, want %+v", got, session)
 	}
 	if got.WorkspaceKind != "personal" {

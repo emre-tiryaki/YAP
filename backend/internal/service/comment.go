@@ -80,6 +80,9 @@ func (s *CommentService) List(ctx context.Context, session model.Session, taskID
 }
 
 func (s *CommentService) Create(ctx context.Context, session model.Session, taskID, body string) (model.Comment, error) {
+	if err := require(session, model.PermCommentCreate); err != nil {
+		return model.Comment{}, err
+	}
 	body, err := normalizeCommentBody(body)
 	if err != nil {
 		return model.Comment{}, err
@@ -126,6 +129,9 @@ func (s *CommentService) authored(ctx context.Context, q database.DBTX, session 
 
 // Update replaces the body of a comment; only its author may do so.
 func (s *CommentService) Update(ctx context.Context, session model.Session, commentID, body string) (model.Comment, error) {
+	if err := require(session, model.PermCommentCreate); err != nil {
+		return model.Comment{}, err
+	}
 	body, err := normalizeCommentBody(body)
 	if err != nil {
 		return model.Comment{}, err
@@ -154,6 +160,9 @@ func (s *CommentService) Update(ctx context.Context, session model.Session, comm
 
 // Delete soft-deletes a comment; only its author may do so.
 func (s *CommentService) Delete(ctx context.Context, session model.Session, commentID string) error {
+	if err := require(session, model.PermCommentCreate); err != nil {
+		return err
+	}
 	return database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
 		if _, err := s.authored(ctx, tx, session, commentID); err != nil {
 			return err

@@ -36,10 +36,13 @@ func (h *WorkspaceListHandler) Register(mux *http.ServeMux) {
 }
 
 type workspaceListItem struct {
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	Kind         string `json:"kind"`
-	MembershipID string `json:"membership_id"`
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	Kind         string   `json:"kind"`
+	MembershipID string   `json:"membership_id"`
+	RoleID       string   `json:"role_id"`
+	RoleName     string   `json:"role_name"`
+	Permissions  []string `json:"permissions"`
 }
 
 func (h *WorkspaceListHandler) list(w http.ResponseWriter, r *http.Request) {
@@ -50,7 +53,8 @@ func (h *WorkspaceListHandler) list(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]workspaceListItem, len(list))
 	for i, ws := range list {
-		out[i] = workspaceListItem{ID: ws.ID, Name: ws.Name, Kind: ws.Kind, MembershipID: ws.MembershipID}
+		out[i] = workspaceListItem{ID: ws.ID, Name: ws.Name, Kind: ws.Kind, MembershipID: ws.MembershipID,
+			RoleID: ws.RoleID, RoleName: ws.RoleName, Permissions: ws.Permissions}
 	}
 	writeJSON(w, http.StatusOK, out)
 }

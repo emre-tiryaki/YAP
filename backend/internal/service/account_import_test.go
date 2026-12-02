@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/emre-tiryaki/YAP/backend/internal/model"
+	"github.com/emre-tiryaki/YAP/backend/internal/repository"
 )
 
 func (e accountEnv) exportBytes(t *testing.T) []byte {
@@ -82,7 +83,7 @@ func tableRows(doc map[string]any, table string) []any {
 
 func (e accountEnv) projectNames(t *testing.T) []string {
 	t.Helper()
-	projects, err := e.projects.List(e.ctx, e.session.WorkspaceID)
+	projects, err := e.projects.List(e.ctx, e.session)
 	if err != nil {
 		t.Fatalf("List projects error = %v", err)
 	}
@@ -118,7 +119,7 @@ func (e accountEnv) resourcePaths(t *testing.T) map[string]model.Resource {
 func TestImportRestoresAfterReset(t *testing.T) {
 	e := newAccountEnv(t)
 	e.seed(t)
-	before, err := e.projects.List(e.ctx, e.session.WorkspaceID)
+	before, err := e.projects.List(e.ctx, e.session)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +137,7 @@ func TestImportRestoresAfterReset(t *testing.T) {
 	if res.Added != want {
 		t.Errorf("Added = %+v, want %+v", res.Added, want)
 	}
-	after, err := e.projects.List(e.ctx, e.session.WorkspaceID)
+	after, err := e.projects.List(e.ctx, e.session)
 	if err != nil || len(after) != 1 || after[0].ID != before[0].ID || after[0].Name != "Kept" {
 		t.Errorf("projects = %+v (err %v), want Kept back under its old id %s", after, err, before[0].ID)
 	}
@@ -203,7 +204,7 @@ func TestImportMergesIntoAnotherWorkspace(t *testing.T) {
 	archive := src.exportBytes(t)
 
 	dst := newAccountEnv(t)
-	if _, err := dst.projects.Create(dst.ctx, dst.session.WorkspaceID, CreateProjectInput{Name: "Other"}); err != nil {
+	if _, err := dst.projects.Create(dst.ctx, dst.session, CreateProjectInput{Name: "Other"}); err != nil {
 		t.Fatal(err)
 	}
 	docs := dst.folder(t, "", "Docs") // same folder, other case
@@ -251,19 +252,19 @@ func TestImportMergesIntoAnotherWorkspace(t *testing.T) {
 
 func TestImportRenamesReaddedPlan(t *testing.T) {
 	e := newAccountEnv(t)
-	project, err := e.projects.Create(e.ctx, e.session.WorkspaceID, CreateProjectInput{Name: "P"})
+	project, err := e.projects.Create(e.ctx, e.session, CreateProjectInput{Name: "P"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := e.projects.CreatePlan(e.ctx, e.session.WorkspaceID, project.ID, CreatePlanInput{Name: "Second"})
+	second, err := e.projects.CreatePlan(e.ctx, e.session, project.ID, CreatePlanInput{Name: "Second"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	archive := e.exportBytes(t)
-	if err := e.projects.DeletePlan(e.ctx, e.session.WorkspaceID, project.ID, second.ID); err != nil {
+	if err := e.projects.DeletePlan(e.ctx, e.session, project.ID, second.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.projects.CreatePlan(e.ctx, e.session.WorkspaceID, project.ID, CreatePlanInput{Name: "Second"}); err != nil {
+	if _, err := e.projects.CreatePlan(e.ctx, e.session, project.ID, CreatePlanInput{Name: "Second"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -272,7 +273,7 @@ func TestImportRenamesReaddedPlan(t *testing.T) {
 	if res.Added.Plans != 1 || res.Added.Projects != 0 {
 		t.Errorf("Added = %+v, want only the deleted plan back", res.Added)
 	}
-	plans, err := e.projects.Plans(e.ctx, e.session.WorkspaceID, project.ID)
+	plans, err := e.projects.Plans(e.ctx, e.session, project.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -466,8 +467,11 @@ func (e accountEnv) otherWorkspace(t *testing.T) model.Session {
 	}{
 		{`INSERT INTO users (id, display_name, created_at, updated_at) VALUES (?, 'other', ?, ?)`, []any{s.UserID, now, now}},
 		{`INSERT INTO workspaces (id, kind, name, created_at, updated_at) VALUES (?, 'personal', 'Other', ?, ?)`, []any{s.WorkspaceID, now, now}},
-		{`INSERT INTO memberships (id, workspace_id, user_id, role, joined_at, updated_at) VALUES (?, ?, ?, 'owner', ?, ?)`,
-			[]any{s.MembershipID, s.WorkspaceID, s.UserID, now, now}},
+		{`INSERT INTO roles (id, workspace_id, name, system_key, permissions, created_at, updated_at) VALUES (?, ?, 'Owner', 'owner', '[]', ?, ?)`,
+			[]any{model.NewID(), s.WorkspaceID, now, now}},
+		{`INSERT INTO memberships (id, workspace_id, user_id, role_id, joined_at, updated_at)
+			SELECT ?, ?, ?, id, ?, ? FROM roles WHERE workspace_id = ? AND system_key = 'owner'`,
+			[]any{s.MembershipID, s.WorkspaceID, s.UserID, now, now, s.WorkspaceID}},
 	} {
 		if _, err := e.db.Exec(q.query, q.args...); err != nil {
 			t.Fatalf("create other workspace: %v", err)
@@ -490,11 +494,11 @@ func TestImportGivesNewIdsWhenTakenElsewhere(t *testing.T) {
 	if !res.Restored || res.Added.Projects != 1 || res.Added.Tasks != 1 || res.Added.Resources != 3 {
 		t.Errorf("result = %+v, want a full copy", res)
 	}
-	mine, err := e.projects.List(e.ctx, e.session.WorkspaceID)
+	mine, err := e.projects.List(e.ctx, e.session)
 	if err != nil || len(mine) != 1 {
 		t.Fatalf("own projects = %+v (err %v), want them untouched", mine, err)
 	}
-	theirs, err := e.projects.List(e.ctx, other.WorkspaceID)
+	theirs, err := e.projects.List(e.ctx, other)
 	if err != nil || len(theirs) != 1 || theirs[0].ID == mine[0].ID || theirs[0].Name != "Kept" {
 		t.Errorf("copied projects = %+v (err %v), want Kept under a new id", theirs, err)
 	}
@@ -529,5 +533,55 @@ func TestImportCopiesTrashedItemsBack(t *testing.T) {
 	}
 	if trash, err := e.resourceEnv.svc.Trash(e.ctx, e.session); err != nil || len(trash) != 1 {
 		t.Errorf("trash = %d items (err %v), want the original still there", len(trash), err)
+	}
+}
+
+func TestExportHasRolesAndImportAcceptsTheOldMembershipFormat(t *testing.T) {
+	e := newAccountEnv(t)
+	e.seed(t)
+	archive := e.exportBytes(t)
+
+	var doc map[string]any
+	zr, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := zr.Open("data.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.NewDecoder(f).Decode(&doc); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	if n := len(tableRows(doc, "roles")); n != 4 {
+		t.Fatalf("exported roles = %d, want 4", n)
+	}
+	if m := tableRows(doc, "memberships")[0].(map[string]any); m["role_id"] == nil {
+		t.Errorf("exported membership = %v, want a role_id", m)
+	}
+
+	// An archive from before roles: memberships carry "role", there is no roles table.
+	old := rewrite(t, archive, func(doc map[string]any) {
+		delete(doc["tables"].(map[string]any), "roles")
+		m := tableRows(doc, "memberships")[0].(map[string]any)
+		delete(m, "role_id")
+		m["role"] = "owner"
+	})
+	if err := e.svc.Reset(e.ctx, e.session, ResetOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	res := e.importBytes(t, old)
+	if res.Added.Projects != 1 {
+		t.Errorf("imported projects = %d, want 1", res.Added.Projects)
+	}
+	var n int
+	if err := e.db.QueryRow(`SELECT COUNT(*) FROM roles WHERE workspace_id = ? AND deleted_at IS NULL`, e.session.WorkspaceID).Scan(&n); err != nil || n != 4 {
+		t.Errorf("roles after import = %d, %v; want the 4 seeded ones", n, err)
+	}
+	s, err := NewSessionService(e.db, repository.NewSessionRepository(), repository.NewRoleRepository()).
+		ForWorkspace(e.ctx, e.session.UserID, e.session.WorkspaceID)
+	if err != nil || s.RoleKey != model.RoleOwner {
+		t.Errorf("session after import = %+v, %v; want the owner role kept", s, err)
 	}
 }
