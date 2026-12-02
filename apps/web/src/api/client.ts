@@ -33,6 +33,10 @@ import type {
     LabelColor,
     UpdateLabelInput,
 } from "../types/label";
+import type { AccessList } from "../types/access";
+import type { Member } from "../types/member";
+import type { Role, UpdateRoleInput } from "../types/role";
+import type { Team, TeamMember, TeamRole } from "../types/team";
 import type { CreatePlanInput, Plan, UpdatePlanInput } from "../types/plan";
 import type {
     CreateProjectInput,
@@ -442,6 +446,7 @@ type WorkspaceSummaryDto = {
     kind: "personal" | "team";
     membership_id: string;
     role_id: string;
+    role_key: string;
     role_name: string;
     permissions: string[];
 };
@@ -454,6 +459,7 @@ export async function listWorkspaces(): Promise<WorkspaceSummary[]> {
         kind: d.kind,
         membershipId: d.membership_id,
         roleId: d.role_id,
+        roleKey: d.role_key,
         roleName: d.role_name,
         permissions: d.permissions,
     }));
@@ -519,7 +525,7 @@ export async function createProject(
 ): Promise<Project> {
     const dto = await request<ProjectDto>(`/api/w/${workspaceId}/projects`, {
         method: "POST",
-        body: JSON.stringify(input),
+        body: JSON.stringify({ ...input, access: input.access && toAccessDto(input.access) }),
     });
     return toProject(dto);
 }
@@ -541,7 +547,7 @@ export async function createPlan(
 ): Promise<Plan> {
     const dto = await request<PlanDto>(`/api/w/${workspaceId}/projects/${projectId}/plans`, {
         method: "POST",
-        body: JSON.stringify(input),
+        body: JSON.stringify({ ...input, access: input.access && toAccessDto(input.access) }),
     });
     return toPlan(dto);
 }
@@ -1903,4 +1909,137 @@ function dispatchAiEvent(block: string, handlers: AiStreamHandlers) {
     else if (event === "delta") handlers.onDelta(field("text"));
     else if (event === "done")
         handlers.onDone(field("message_id"), field("status") as AiMessageStatus);
+}
+
+// Workspace administration: roles, members, teams and access lists.
+
+type AccessDto = { restricted: boolean; role_ids: string[]; team_ids: string[] };
+
+function toAccessDto(a: AccessList): AccessDto {
+    return { restricted: a.restricted, role_ids: a.roleIds, team_ids: a.teamIds };
+}
+
+function toAccess(d: AccessDto): AccessList {
+    return { restricted: d.restricted, roleIds: d.role_ids, teamIds: d.team_ids };
+}
+
+type RoleDto = { id: string; name: string; system_key: string | null; permissions: string[] };
+
+function toRole(d: RoleDto): Role {
+    return { id: d.id, name: d.name, systemKey: d.system_key, permissions: d.permissions };
+}
+
+export async function listRoles(ws: string): Promise<Role[]> {
+    return (await request<RoleDto[]>(`/api/w/${ws}/roles`)).map(toRole);
+}
+
+export async function createRole(ws: string, input: { name: string; permissions: string[] }): Promise<Role> {
+    const dto = await request<RoleDto>(`/api/w/${ws}/roles`, { method: "POST", body: JSON.stringify(input) });
+    return toRole(dto);
+}
+
+export async function updateRole(ws: string, id: string, input: UpdateRoleInput): Promise<Role> {
+    const dto = await request<RoleDto>(`/api/w/${ws}/roles/${id}`, { method: "PATCH", body: JSON.stringify(input) });
+    return toRole(dto);
+}
+
+export async function deleteRole(ws: string, id: string): Promise<void> {
+    await request<void>(`/api/w/${ws}/roles/${id}`, { method: "DELETE" });
+}
+
+type MemberDto = {
+    id: string;
+    user_id: string;
+    display_name: string;
+    role_id: string;
+    role_name: string;
+    team_ids: string[] | null;
+};
+
+function toMember(d: MemberDto): Member {
+    return {
+        id: d.id,
+        userId: d.user_id,
+        displayName: d.display_name,
+        roleId: d.role_id,
+        roleName: d.role_name,
+        teamIds: d.team_ids ?? [],
+    };
+}
+
+export async function listMembers(ws: string): Promise<Member[]> {
+    return (await request<MemberDto[]>(`/api/w/${ws}/members`)).map(toMember);
+}
+
+export async function updateMemberRole(ws: string, id: string, roleId: string): Promise<Member> {
+    const dto = await request<MemberDto>(`/api/w/${ws}/members/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ role_id: roleId }),
+    });
+    return toMember(dto);
+}
+
+export async function removeMember(ws: string, id: string): Promise<void> {
+    await request<void>(`/api/w/${ws}/members/${id}`, { method: "DELETE" });
+}
+
+export async function leaveWorkspace(ws: string): Promise<void> {
+    await request<void>(`/api/w/${ws}/members/leave`, { method: "POST" });
+}
+
+export async function listTeams(ws: string): Promise<Team[]> {
+    return request<Team[]>(`/api/w/${ws}/teams`);
+}
+
+export async function createTeam(ws: string, name: string): Promise<Team> {
+    return request<Team>(`/api/w/${ws}/teams`, { method: "POST", body: JSON.stringify({ name }) });
+}
+
+export async function renameTeam(ws: string, id: string, name: string): Promise<Team> {
+    return request<Team>(`/api/w/${ws}/teams/${id}`, { method: "PATCH", body: JSON.stringify({ name }) });
+}
+
+export async function deleteTeam(ws: string, id: string): Promise<void> {
+    await request<void>(`/api/w/${ws}/teams/${id}`, { method: "DELETE" });
+}
+
+type TeamMemberDto = { membership_id: string; user_id: string; display_name: string; role: TeamRole };
+
+export async function listTeamMembers(ws: string, teamId: string): Promise<TeamMember[]> {
+    const dtos = await request<TeamMemberDto[]>(`/api/w/${ws}/teams/${teamId}/members`);
+    return dtos.map((d) => ({
+        membershipId: d.membership_id,
+        userId: d.user_id,
+        displayName: d.display_name,
+        role: d.role,
+    }));
+}
+
+// Adds the member, or changes their role in the team.
+export async function setTeamMember(ws: string, teamId: string, membershipId: string, role: TeamRole): Promise<void> {
+    await request<void>(`/api/w/${ws}/teams/${teamId}/members`, {
+        method: "POST",
+        body: JSON.stringify({ membership_id: membershipId, role }),
+    });
+}
+
+export async function removeTeamMember(ws: string, teamId: string, membershipId: string): Promise<void> {
+    await request<void>(`/api/w/${ws}/teams/${teamId}/members/${membershipId}`, { method: "DELETE" });
+}
+
+// planId set: the access list of that plan, else of the project.
+function accessPath(ws: string, projectId: string, planId?: string) {
+    return `/api/w/${ws}/projects/${projectId}${planId ? `/plans/${planId}` : ""}/access`;
+}
+
+export async function getAccess(ws: string, projectId: string, planId?: string): Promise<AccessList> {
+    return toAccess(await request<AccessDto>(accessPath(ws, projectId, planId)));
+}
+
+export async function putAccess(ws: string, projectId: string, access: AccessList, planId?: string): Promise<AccessList> {
+    const dto = await request<AccessDto>(accessPath(ws, projectId, planId), {
+        method: "PUT",
+        body: JSON.stringify(toAccessDto(access)),
+    });
+    return toAccess(dto);
 }

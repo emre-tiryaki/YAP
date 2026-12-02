@@ -1,3 +1,4 @@
+import type { AccessList } from "./access";
 export type Plan = {
     id: string;
     projectId: string;
@@ -16,6 +17,8 @@ export type CreatePlanInput = {
     name: string;
     description: string;
     icon: string;
+    // Team workspaces only.
+    access?: AccessList;
 };
 
 export type UpdatePlanInput = {

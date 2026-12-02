@@ -13,10 +13,14 @@ export type Project = {
   doneTaskCount: number;
 };
 
+import type { AccessList } from "./access"
+
 export type CreateProjectInput = {
   name: string
   description: string
   icon: string
+  // Team workspaces only.
+  access?: AccessList
 }
 
 export type UpdateProjectInput = {

@@ -6,10 +6,13 @@ import {
     FiInfo,
     FiMoon,
     FiSettings,
+    FiShield,
     FiTag,
+    FiUsers,
     FiUser,
 } from "react-icons/fi";
 import { TbSparkles } from "react-icons/tb";
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
 import { useTranslate } from "../hooks/useTranslate";
 import type { SettingsSection } from "../types/settings";
 import { Dialog } from "./Dialog";
@@ -19,6 +22,9 @@ import { SettingsAppearance } from "./SettingsAppearance";
 import { SettingsCategories } from "./SettingsCategories";
 import { SettingsGeneral } from "./SettingsGeneral";
 import { SettingsGitHub } from "./SettingsGitHub";
+import { SettingsMembers } from "./SettingsMembers";
+import { SettingsRoles } from "./SettingsRoles";
+import { SettingsTeams } from "./SettingsTeams";
 import { SettingsNotifications } from "./SettingsNotifications";
 import { SettingsShortcuts } from "./SettingsShortcuts";
 
@@ -32,8 +38,15 @@ const sections: { id: SettingsSection; Icon: IconType }[] = [
     { id: "notifications", Icon: FiBell },
     { id: "github", Icon: FiGithub },
     { id: "ai", Icon: TbSparkles },
+    { id: "members", Icon: FiUsers },
+    { id: "roles", Icon: FiShield },
+    { id: "teams", Icon: FiUsers },
     { id: "shortcuts", Icon: FiCommand },
 ];
+
+// Team workspaces have no GitHub or AI; only they have members, roles and teams.
+const teamOnly: SettingsSection[] = ["members", "roles", "teams"];
+const personalOnly: SettingsSection[] = ["github", "ai"];
 
 type SettingsModalProps = {
     isOpen: boolean;
@@ -65,7 +78,12 @@ export function SettingsModal({
 
 function SettingsBody({ initialSection }: { initialSection: SettingsSection }) {
     const t = useTranslate();
-    const [active, setActive] = useState<SettingsSection>(initialSection);
+    const { isTeam } = useCurrentWorkspace();
+    const visible = sections.filter(({ id }) =>
+        isTeam ? !personalOnly.includes(id) : !teamOnly.includes(id),
+    );
+    const [chosen, setActive] = useState<SettingsSection>(initialSection);
+    const active = visible.some(({ id }) => id === chosen) ? chosen : "general";
 
     return (
         <div className="flex h-[min(680px,80vh)]">
@@ -74,7 +92,7 @@ function SettingsBody({ initialSection }: { initialSection: SettingsSection }) {
                 className="flex w-56 shrink-0 flex-col border-r border-line bg-surface-2 p-3"
             >
                 <ul className="flex flex-col gap-1">
-                    {sections.map(({ id, Icon }) => (
+                    {visible.map(({ id, Icon }) => (
                         <li key={id}>
                             <button
                                 type="button"
@@ -114,6 +132,9 @@ function SettingsBody({ initialSection }: { initialSection: SettingsSection }) {
                     {active === "notifications" && <SettingsNotifications />}
                     {active === "github" && <SettingsGitHub />}
                     {active === "ai" && <SettingsAI />}
+                    {active === "members" && <SettingsMembers />}
+                    {active === "roles" && <SettingsRoles />}
+                    {active === "teams" && <SettingsTeams />}
                     {active === "shortcuts" && <SettingsShortcuts />}
                 </div>
             </div>

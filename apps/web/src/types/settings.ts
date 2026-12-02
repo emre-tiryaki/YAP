@@ -6,6 +6,9 @@ export type SettingsSection =
   | "notifications"
   | "github"
   | "ai"
+  | "members"
+  | "roles"
+  | "teams"
   | "shortcuts";
 
 export type Language = "en" | "tr";

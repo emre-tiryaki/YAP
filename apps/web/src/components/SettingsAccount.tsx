@@ -1,6 +1,8 @@
 import { type KeyboardEvent as ReactKeyboardEvent, useState } from "react";
 import { FiUser } from "react-icons/fi";
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
 import { useTranslate } from "../hooks/useTranslate";
+import { PERM } from "../util/permissions";
 import { useUpdateWorkspace, useWorkspace } from "../hooks/useWorkspace";
 import { type UpdateWorkspaceInput } from "../types/workspace";
 import { SettingsGroup } from "./SettingsGroup";
@@ -10,6 +12,7 @@ import { SettingsData } from "./SettingsData";
 export function SettingsAccount() {
     const t = useTranslate();
     const workspace = useWorkspace();
+    const { can } = useCurrentWorkspace();
     const username = workspace.data?.username ?? "";
 
     return (
@@ -36,11 +39,13 @@ export function SettingsAccount() {
                             value={workspace.data.username}
                             toInput={(username) => ({ username })}
                         />
-                        <NameSetting
-                            label={t("settings.account.workspace")}
-                            value={workspace.data.name}
-                            toInput={(name) => ({ name })}
-                        />
+                        {can(PERM.workspaceManage) && (
+                            <NameSetting
+                                label={t("settings.account.workspace")}
+                                value={workspace.data.name}
+                                toInput={(name) => ({ name })}
+                            />
+                        )}
                     </>
                 )}
             </SettingsGroup>
