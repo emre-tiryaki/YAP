@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>YAP - Reset password</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        max-width: 24rem;
+        margin: 4rem auto;
+        padding: 0 1rem;
+        color: #222;
+      }
+      input,
+      button {
+        font: inherit;
+        padding: 0.5rem;
+        width: 100%;
+        box-sizing: border-box;
+        margin-top: 0.5rem;
+      }
+      button {
+        cursor: pointer;
+      }
+      .err {
+        color: #b00020;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Reset password</h1>
+    {{if .Done}}
+    <p>
+      Your password was changed. You were signed out everywhere; sign in again
+      in the app.
+    </p>
+    {{else if .Invalid}}
+    <p class="err">
+      This link is invalid, already used or expired. Request a new one from the
+      app.
+    </p>
+    {{else}} {{if .Error}}
+    <p class="err">{{.Error}}</p>
+    {{end}}
+    <form method="post" action="/reset/{{.Token}}">
+      <label
+        >New password (10 to 256 characters)
+        <input
+          type="password"
+          name="password"
+          minlength="10"
+          maxlength="256"
+          required
+          autocomplete="new-password"
+      /></label>
+      <button type="submit">Change password</button>
+    </form>
+    {{end}}
+  </body>
+</html>

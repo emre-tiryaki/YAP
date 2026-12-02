@@ -58,6 +58,49 @@ func (h *AuthHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/auth/logout", h.logout)
 	mux.HandleFunc("GET /v1/auth/devices", h.devices)
 	mux.HandleFunc("DELETE /v1/auth/devices/{id}", h.revokeDevice)
+	mux.HandleFunc("POST /v1/auth/password-reset/request", h.resetRequest)
+	mux.HandleFunc("POST /v1/auth/password-reset/confirm", h.resetConfirm)
+}
+
+type resetRequestBody struct {
+	Email string `json:"email"`
+}
+
+// resetRequest always answers 204 so it does not reveal which emails have accounts.
+func (h *AuthHandler) resetRequest(w http.ResponseWriter, r *http.Request) {
+	if !h.limiter.Allow("reset:ip:"+clientIP(r, h.trustProxy), 10, time.Hour) {
+		writeRateLimited(w)
+		return
+	}
+	var req resetRequestBody
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if !h.limiter.Allow("reset:email:"+strings.ToLower(strings.TrimSpace(req.Email)), 3, time.Hour) {
+		writeRateLimited(w)
+		return
+	}
+	_ = h.svc.RequestPasswordReset(r.Context(), req.Email) // always nil by design
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type resetConfirmBody struct {
+	Token       string `json:"token"`
+	NewPassword string `json:"new_password"`
+}
+
+func (h *AuthHandler) resetConfirm(w http.ResponseWriter, r *http.Request) {
+	var req resetConfirmBody
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if err := h.svc.ConfirmPasswordReset(r.Context(), req.Token, req.NewPassword); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func writeRateLimited(w http.ResponseWriter) {

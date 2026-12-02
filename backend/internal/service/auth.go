@@ -61,6 +61,10 @@ type AuthRepository interface {
 	RevokeDeviceToken(ctx context.Context, q database.DBTX, userID, id, now string) (bool, error)
 	RevokeAllDeviceTokens(ctx context.Context, q database.DBTX, userID, now string) error
 	ListDeviceTokens(ctx context.Context, q database.DBTX, userID string) ([]DeviceTokenRow, error)
+	InsertPasswordReset(ctx context.Context, q database.DBTX, tokenHash, userID, expiresAt string) error
+	// PasswordResetByHash locks the row; sql.ErrNoRows when the token is unknown.
+	PasswordResetByHash(ctx context.Context, q database.DBTX, tokenHash string) (ResetRow, error)
+	MarkResetUsed(ctx context.Context, q database.DBTX, tokenHash, now string) error
 }
 
 // Mailer sends one plain-text email.

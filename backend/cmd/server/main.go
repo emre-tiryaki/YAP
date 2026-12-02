@@ -15,6 +15,7 @@ import (
 	"github.com/emre-tiryaki/YAP/backend/internal/mail"
 	"github.com/emre-tiryaki/YAP/backend/internal/pgrepo"
 	"github.com/emre-tiryaki/YAP/backend/internal/service"
+	"github.com/emre-tiryaki/YAP/backend/internal/webpages"
 )
 
 func main() {
@@ -42,6 +43,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	handler.NewAuthHandler(authSvc, handler.NewLimiter(), cfg.TrustProxy).Register(mux)
+	webpages.New(authSvc).Register(mux)
 	mux.HandleFunc("GET /healthz", handler.Healthz(db))
 
 	srv := &http.Server{
