@@ -7,10 +7,10 @@ import (
 )
 
 func (h *TaskHandler) registerActivity(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/tasks/{id}/activity", h.activity)
-	mux.HandleFunc("GET /api/tasks/{id}/relations", h.listRelations)
-	mux.HandleFunc("POST /api/tasks/{id}/relations", h.addRelation)
-	mux.HandleFunc("DELETE /api/tasks/{id}/relations/{relatedId}", h.removeRelation)
+	mux.HandleFunc("GET /api/w/{ws}/tasks/{id}/activity", h.activity)
+	mux.HandleFunc("GET /api/w/{ws}/tasks/{id}/relations", h.listRelations)
+	mux.HandleFunc("POST /api/w/{ws}/tasks/{id}/relations", h.addRelation)
+	mux.HandleFunc("DELETE /api/w/{ws}/tasks/{id}/relations/{relatedId}", h.removeRelation)
 }
 
 type taskEventResponse struct {
@@ -22,7 +22,12 @@ type taskEventResponse struct {
 }
 
 func (h *TaskHandler) activity(w http.ResponseWriter, r *http.Request) {
-	events, err := h.svc.Activity(r.Context(), h.session, r.PathValue("id"))
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	events, err := h.svc.Activity(r.Context(), sess, r.PathValue("id"))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -57,7 +62,12 @@ type taskRelationResponse struct {
 }
 
 func (h *TaskHandler) listRelations(w http.ResponseWriter, r *http.Request) {
-	relations, err := h.svc.Relations(r.Context(), h.session, r.PathValue("id"))
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	relations, err := h.svc.Relations(r.Context(), sess, r.PathValue("id"))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -85,12 +95,17 @@ type addRelationRequest struct {
 }
 
 func (h *TaskHandler) addRelation(w http.ResponseWriter, r *http.Request) {
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	var req addRelationRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeError(w, r, err)
 		return
 	}
-	err := h.svc.AddRelation(r.Context(), h.session, r.PathValue("id"), req.RelatedTaskID, model.RelationKind(req.Kind))
+	err = h.svc.AddRelation(r.Context(), sess, r.PathValue("id"), req.RelatedTaskID, model.RelationKind(req.Kind))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -99,7 +114,12 @@ func (h *TaskHandler) addRelation(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *TaskHandler) removeRelation(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.RemoveRelation(r.Context(), h.session, r.PathValue("id"), r.PathValue("relatedId")); err != nil {
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if err := h.svc.RemoveRelation(r.Context(), sess, r.PathValue("id"), r.PathValue("relatedId")); err != nil {
 		writeError(w, r, err)
 		return
 	}

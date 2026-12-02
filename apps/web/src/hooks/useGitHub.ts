@@ -18,11 +18,12 @@ import {
     syncRepository,
 } from "../api/client";
 import type { Repository } from "../types/github";
+import { useWorkspaceId } from "./useWorkspaceId";
 
 const githubKey = ["github"] as const;
 // Repository folders are resources: their queries live under the resource
 // key, so changes to the tree refresh them too.
-const resourcesKey = ["resources"] as const;
+const resourcesKey = (ws: string) => ["w", ws, "resources"] as const;
 
 export function useGitHubStatus() {
     return useQuery({ queryKey: [...githubKey, "status"], queryFn: getGitHubStatus });
@@ -61,10 +62,11 @@ export function useGitHubRepos(enabled: boolean) {
 }
 
 export function useAddRepository() {
+    const ws = useWorkspaceId();
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: addRepository,
-        onSettled: () => queryClient.invalidateQueries({ queryKey: resourcesKey }),
+        mutationFn: (arg: Parameters<typeof addRepository>[1]) => addRepository(ws, arg),
+        onSettled: () => queryClient.invalidateQueries({ queryKey: resourcesKey(ws) }),
     });
 }
 
@@ -78,28 +80,31 @@ function refetchInterval(repo: Repository | undefined): number {
 }
 
 export function useRepository(resourceId: string) {
+    const ws = useWorkspaceId();
     return useQuery({
-        queryKey: [...resourcesKey, "repository", resourceId],
-        queryFn: () => getRepository(resourceId),
+        queryKey: [...resourcesKey(ws), "repository", resourceId],
+        queryFn: () => getRepository(ws, resourceId),
         enabled: resourceId !== "",
         refetchInterval: (query) => refetchInterval(query.state.data),
     });
 }
 
 export function useSyncRepository() {
+    const ws = useWorkspaceId();
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: syncRepository,
+        mutationFn: (arg: Parameters<typeof syncRepository>[1]) => syncRepository(ws, arg),
         onSuccess: (repo) =>
-            queryClient.setQueryData([...resourcesKey, "repository", repo.resourceId], repo),
+            queryClient.setQueryData([...resourcesKey(ws), "repository", repo.resourceId], repo),
     });
 }
 
 // Entries and texts are keyed by the commit, so an update is a new key.
 export function useRepoEntries(resourceId: string, path: string, commit: string | null) {
+    const ws = useWorkspaceId();
     return useQuery({
-        queryKey: [...resourcesKey, "repository", resourceId, "entries", commit ?? "", path],
-        queryFn: () => listRepoEntries(resourceId, path),
+        queryKey: [...resourcesKey(ws), "repository", resourceId, "entries", commit ?? "", path],
+        queryFn: () => listRepoEntries(ws, resourceId, path),
         enabled: commit !== null,
         staleTime: Infinity,
         retry: false,
@@ -107,37 +112,41 @@ export function useRepoEntries(resourceId: string, path: string, commit: string 
 }
 
 export function useRepoText(resourceId: string, path: string, commit: string) {
+    const ws = useWorkspaceId();
     return useQuery({
-        queryKey: [...resourcesKey, "repository", resourceId, "text", commit, path],
-        queryFn: () => readRepoText(resourceId, path, commit),
+        queryKey: [...resourcesKey(ws), "repository", resourceId, "text", commit, path],
+        queryFn: () => readRepoText(ws, resourceId, path, commit),
         staleTime: Infinity,
         retry: false,
     });
 }
 
 export function useRepositoryClones(resourceId: string) {
+    const ws = useWorkspaceId();
     return useQuery({
-        queryKey: [...resourcesKey, "repository", resourceId, "clones"],
-        queryFn: () => listRepositoryClones(resourceId),
+        queryKey: [...resourcesKey(ws), "repository", resourceId, "clones"],
+        queryFn: () => listRepositoryClones(ws, resourceId),
         enabled: resourceId !== "",
     });
 }
 
 export function useCloneRepository() {
+    const ws = useWorkspaceId();
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: cloneRepository,
+        mutationFn: (arg: Parameters<typeof cloneRepository>[1]) => cloneRepository(ws, arg),
         onSuccess: (_clone, input) =>
-            queryClient.invalidateQueries({ queryKey: [...resourcesKey, "repository", input.resourceId, "clones"] }),
+            queryClient.invalidateQueries({ queryKey: [...resourcesKey(ws), "repository", input.resourceId, "clones"] }),
     });
 }
 
 export function useForgetRepositoryClone(resourceId: string) {
+    const ws = useWorkspaceId();
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: (cloneId: string) => forgetRepositoryClone(resourceId, cloneId),
+        mutationFn: (cloneId: string) => forgetRepositoryClone(ws, resourceId, cloneId),
         onSuccess: () =>
-            queryClient.invalidateQueries({ queryKey: [...resourcesKey, "repository", resourceId, "clones"] }),
+            queryClient.invalidateQueries({ queryKey: [...resourcesKey(ws), "repository", resourceId, "clones"] }),
     });
 }
 
@@ -156,9 +165,10 @@ export function useLocalFolders(path: string, enabled: boolean) {
 // The branch history comes from GitHub page by page. Keyed by the copy's
 // commit, so an update shows the new commits.
 export function useRepoCommits(resourceId: string, commit: string | null) {
+    const ws = useWorkspaceId();
     return useInfiniteQuery({
-        queryKey: [...resourcesKey, "repository", resourceId, "commits", commit ?? ""],
-        queryFn: ({ pageParam }) => listRepoCommits(resourceId, pageParam),
+        queryKey: [...resourcesKey(ws), "repository", resourceId, "commits", commit ?? ""],
+        queryFn: ({ pageParam }) => listRepoCommits(ws, resourceId, pageParam),
         initialPageParam: 1,
         getNextPageParam: (lastPage, pages) => (lastPage.length < COMMITS_PER_PAGE ? undefined : pages.length + 1),
         retry: false,

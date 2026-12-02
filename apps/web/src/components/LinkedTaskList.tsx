@@ -2,9 +2,11 @@ import { FiCheckCircle, FiCircle, FiX } from "react-icons/fi";
 import { Link } from "react-router";
 import { useResourceTasks, useUnlinkResource } from "../hooks/useResources";
 import { useTranslate } from "../hooks/useTranslate";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 // The tasks a resource is linked to, each opening its plan with the task.
 export function LinkedTaskList({ resourceId, onLink }: { resourceId: string; onLink?: () => void }) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const tasks = useResourceTasks(resourceId);
     const unlink = useUnlinkResource();
@@ -24,7 +26,7 @@ export function LinkedTaskList({ resourceId, onLink }: { resourceId: string; onL
                                 <FiCircle aria-hidden className="shrink-0 text-gray-400" />
                             )}
                             <Link
-                                to={`/projects/${task.projectId}/plans/${task.planId}?task=${task.id}`}
+                                to={`/w/${ws}/projects/${task.projectId}/plans/${task.planId}?task=${task.id}`}
                                 className="min-w-0 flex-1 truncate hover:underline"
                             >
                                 {task.title}

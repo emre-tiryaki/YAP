@@ -54,16 +54,16 @@ const taskDto = {
 describe("errors", () => {
     it("throws ApiError with the status and the backend's error code", async () => {
         mockFetch({ status: 409, body: { error: "stale" } });
-        const error = await listProjects().catch((e: unknown) => e);
+        const error = await listProjects("ws1").catch((e: unknown) => e);
         expect(error).toBeInstanceOf(ApiError);
         expect(error).toMatchObject({ status: 409, message: "stale" });
     });
 
     it("uses 'unknown' when the body is not the expected JSON", async () => {
         mockFetch({ status: 500, text: "<html>boom</html>" });
-        await expect(listProjects()).rejects.toMatchObject({ status: 500, message: "unknown" });
+        await expect(listProjects("ws1")).rejects.toMatchObject({ status: 500, message: "unknown" });
         mockFetch({ status: 400, body: { error: 5 } });
-        await expect(listProjects()).rejects.toMatchObject({ message: "unknown" });
+        await expect(listProjects("ws1")).rejects.toMatchObject({ message: "unknown" });
     });
 
     it("returns undefined for 204", async () => {
@@ -75,27 +75,27 @@ describe("errors", () => {
 describe("request shape", () => {
     it("sends JSON requests with a JSON content type", async () => {
         const calls = mockFetch({ body: [] });
-        await listProjects();
-        expect(calls[0].url).toBe("/api/projects");
+        await listProjects("ws1");
+        expect(calls[0].url).toBe("/api/w/ws1/projects");
         expect(calls[0].init?.headers).toEqual({ "Content-Type": "application/json" });
     });
 
     it("encodes search queries", async () => {
         const calls = mockFetch({ body: { projects: [], plans: [], tasks: [], resources: [] } });
-        await search("a b&c");
-        expect(calls[0].url).toBe("/api/search?q=a+b%26c");
+        await search("ws1", "a b&c");
+        expect(calls[0].url).toBe("/api/w/ws1/search?q=a+b%26c");
     });
 });
 
 describe("DTO mapping", () => {
     it("maps the workspace", async () => {
         mockFetch({ body: { id: "w", name: "Home", user_name: "ann" } });
-        expect(await getWorkspace()).toEqual({ id: "w", name: "Home", username: "ann" });
+        expect(await getWorkspace("ws1")).toEqual({ id: "w", name: "Home", username: "ann" });
     });
 
     it("maps tasks to camelCase with parsed dates and defaults", async () => {
         mockFetch({ body: [taskDto] });
-        const [task] = await listUpcomingTasks();
+        const [task] = await listUpcomingTasks("ws1");
         expect(task).toMatchObject({
             id: "t1",
             projectId: "p1",
@@ -119,8 +119,8 @@ describe("DTO mapping", () => {
         const calls = mockFetch({
             body: [{ ...taskDto, subtask_count: 4, done_subtask_count: 1, comment_count: 2, label_ids: ["l1"], completed_at: "2026-02-01T00:00:00Z" }],
         });
-        const [task] = await listPlanTasks("p1", "pl1");
-        expect(calls[0].url).toBe("/api/projects/p1/plans/pl1/tasks");
+        const [task] = await listPlanTasks("ws1", "p1", "pl1");
+        expect(calls[0].url).toBe("/api/w/ws1/projects/p1/plans/pl1/tasks");
         expect(task).toMatchObject({ subtaskCount: 4, doneSubtaskCount: 1, commentCount: 2, labelIds: ["l1"] });
         expect(task.completedAt).toEqual(new Date("2026-02-01T00:00:00Z"));
     });
@@ -133,14 +133,14 @@ describe("DTO mapping", () => {
                 trashed_at: "2026-01-03T00:00:00Z", trashed_root_id: "r", is_repository: false,
             }],
         });
-        const [resource] = await listResources();
+        const [resource] = await listResources("ws1");
         expect(resource).toMatchObject({ mimeType: "text/plain", isText: true, trashedRootId: "r", isRepository: false });
         expect(resource.trashedAt).toEqual(new Date("2026-01-03T00:00:00Z"));
     });
 
     it("maps the task activity log", async () => {
         mockFetch({ body: [{ id: "e", actor_id: "u", action: "renamed", details: { from: "a", to: "b" }, created_at: "2026-01-01T00:00:00Z" }] });
-        expect(await listTaskActivity("t1")).toEqual([
+        expect(await listTaskActivity("ws1", "t1")).toEqual([
             { id: "e", action: "renamed", details: { from: "a", to: "b" }, createdAt: new Date("2026-01-01T00:00:00Z") },
         ]);
     });
@@ -149,7 +149,7 @@ describe("DTO mapping", () => {
         mockFetch({
             body: [{ id: "c", task_id: "t", task_title: "T", project_id: "p", plan_id: "pl", parent_id: "", author_name: "A", body: "hi", created_at: "2026-01-01T00:00:00Z" }],
         });
-        const [comment] = await listRecentComments(new Date());
+        const [comment] = await listRecentComments("ws1", new Date());
         expect(comment.parentId).toBeNull();
     });
 
@@ -157,8 +157,8 @@ describe("DTO mapping", () => {
         const calls = mockFetch({
             body: [{ sha: "s", parents: ["p"], message: "m", author_name: "A", author_login: "a", avatar_url: "u", date: "2026-01-01T00:00:00Z", html_url: "h" }],
         });
-        const [commit] = await listRepoCommits("r1", 2);
-        expect(calls[0].url).toBe("/api/resources/r1/repository/commits?page=2");
+        const [commit] = await listRepoCommits("ws1", "r1", 2);
+        expect(calls[0].url).toBe("/api/w/ws1/resources/r1/repository/commits?page=2");
         expect(commit).toMatchObject({ sha: "s", parents: ["p"], authorName: "A", avatarUrl: "u", htmlUrl: "h" });
     });
 });
@@ -166,8 +166,8 @@ describe("DTO mapping", () => {
 describe("request bodies", () => {
     it("creates a task with defaults and ISO dates", async () => {
         const calls = mockFetch({ body: taskDto });
-        await createTask("p1", { title: "T", dueDate: new Date("2026-06-15T00:00:00Z") });
-        expect(calls[0].url).toBe("/api/projects/p1/tasks");
+        await createTask("ws1", "p1", { title: "T", dueDate: new Date("2026-06-15T00:00:00Z") });
+        expect(calls[0].url).toBe("/api/w/ws1/projects/p1/tasks");
         expect(calls[0].init?.method).toBe("POST");
         expect(jsonBody(calls[0])).toEqual({
             title: "T",
@@ -182,15 +182,15 @@ describe("request bodies", () => {
 
     it("updateTask sends only the given fields and null clears dates", async () => {
         const calls = mockFetch({ body: taskDto });
-        await updateTask("t1", { title: "New", dueDate: null, labelIds: ["l1"] });
+        await updateTask("ws1", "t1", { title: "New", dueDate: null, labelIds: ["l1"] });
         expect(calls[0].init?.method).toBe("PATCH");
         expect(jsonBody(calls[0])).toEqual({ title: "New", due_date: null, label_ids: ["l1"] });
     });
 
     it("moveTask sends the status and index", async () => {
         const calls = mockFetch({ status: 204 });
-        await moveTask("t1", { statusId: "s2", index: 3 });
-        expect(calls[0].url).toBe("/api/tasks/t1/move");
+        await moveTask("ws1", "t1", { statusId: "s2", index: 3 });
+        expect(calls[0].url).toBe("/api/w/ws1/tasks/t1/move");
         expect(jsonBody(calls[0])).toEqual({ status_id: "s2", index: 3 });
     });
 
@@ -225,54 +225,54 @@ describe("request bodies", () => {
 
     it("formats the 'since' of recent comments without milliseconds", async () => {
         const calls = mockFetch({ body: [] });
-        await listRecentComments(new Date("2026-06-15T10:20:30.456Z"));
-        expect(calls[0].url).toBe("/api/comments/recent?since=2026-06-15T10%3A20%3A30Z");
+        await listRecentComments("ws1", new Date("2026-06-15T10:20:30.456Z"));
+        expect(calls[0].url).toBe("/api/w/ws1/comments/recent?since=2026-06-15T10%3A20%3A30Z");
     });
 
     it("adds a repository keeping both on a name conflict", async () => {
         const calls = mockFetch({
             body: { id: "r", parent_id: null, kind: "folder", name: "x", mime_type: "", size: 0, is_text: false, revision: 1, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z", trashed_at: null, trashed_root_id: null, is_repository: true },
         });
-        await addRepository({ parentId: "f", fullName: "me/repo" });
+        await addRepository("ws1", { parentId: "f", fullName: "me/repo" });
         expect(jsonBody(calls[0])).toEqual({ parent_id: "f", full_name: "me/repo", on_conflict: "keep_both" });
     });
 });
 
 describe("resource files", () => {
     it("builds content urls with the revision and download flag", () => {
-        expect(resourceContentUrl({ id: "r", revision: 4 })).toBe("/api/resources/r/content?v=4");
-        expect(resourceContentUrl({ id: "r", revision: 4 }, true)).toBe("/api/resources/r/content?v=4&download=1");
-        expect(repoContentUrl("r", "src/a b.ts", "abc")).toBe("/api/resources/r/repository/content?path=src%2Fa+b.ts&v=abc");
+        expect(resourceContentUrl("ws1", { id: "r", revision: 4 })).toBe("/api/w/ws1/resources/r/content?v=4");
+        expect(resourceContentUrl("ws1", { id: "r", revision: 4 }, true)).toBe("/api/w/ws1/resources/r/content?v=4&download=1");
+        expect(repoContentUrl("ws1", "r", "src/a b.ts", "abc")).toBe("/api/w/ws1/resources/r/repository/content?path=src%2Fa+b.ts&v=abc");
     });
 
     it("uploads the file as the body with its own type", async () => {
         const calls = mockFetch({ body: { id: "r", parent_id: "f", kind: "file", name: "a.txt", mime_type: "text/plain", size: 1, is_text: true, revision: 1, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z", trashed_at: null, trashed_root_id: null, is_repository: false } });
         const file = new File(["x"], "a.txt", { type: "text/plain" });
-        await uploadFile("f", file, "replace");
-        expect(calls[0].url).toBe("/api/resources/upload?name=a.txt&on_conflict=replace&parent_id=f");
+        await uploadFile("ws1", "f", file, "replace");
+        expect(calls[0].url).toBe("/api/w/ws1/resources/upload?name=a.txt&on_conflict=replace&parent_id=f");
         expect(calls[0].init?.headers).toEqual({ "Content-Type": "text/plain" });
         expect(calls[0].init?.body).toBe(file);
     });
 
     it("omits parent_id at the top and the content type for unknown files", async () => {
         const calls = mockFetch({ body: { id: "r", parent_id: null, kind: "file", name: "a", mime_type: "", size: 1, is_text: false, revision: 1, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z", trashed_at: null, trashed_root_id: null, is_repository: false } });
-        await uploadFile(null, new File(["x"], "a"), "fail", "renamed");
-        expect(calls[0].url).toBe("/api/resources/upload?name=renamed&on_conflict=fail");
+        await uploadFile("ws1", null, new File(["x"], "a"), "fail", "renamed");
+        expect(calls[0].url).toBe("/api/w/ws1/resources/upload?name=renamed&on_conflict=fail");
         expect(calls[0].init?.headers).toBeUndefined();
     });
 
     it("saves text against a revision and surfaces a stale save", async () => {
         const calls = mockFetch({ status: 409, body: { error: "stale" } });
-        await expect(saveResourceText("r", 2, "hi")).rejects.toMatchObject({ status: 409, message: "stale" });
-        expect(calls[0].url).toBe("/api/resources/r/content?revision=2");
+        await expect(saveResourceText("ws1", "r", 2, "hi")).rejects.toMatchObject({ status: 409, message: "stale" });
+        expect(calls[0].url).toBe("/api/w/ws1/resources/r/content?revision=2");
         expect(calls[0].init).toMatchObject({ method: "PUT", body: "hi" });
     });
 
     it("reads text and reports errors", async () => {
         mockFetch({ text: "hello" });
-        expect(await readResourceText({ id: "r", revision: 1 })).toBe("hello");
+        expect(await readResourceText("ws1", { id: "r", revision: 1 })).toBe("hello");
         mockFetch({ status: 404, body: { error: "not_found" } });
-        await expect(readResourceText({ id: "r", revision: 1 })).rejects.toMatchObject({ status: 404, message: "not_found" });
+        await expect(readResourceText("ws1", { id: "r", revision: 1 })).rejects.toMatchObject({ status: 404, message: "not_found" });
     });
 
     it("imports an archive and maps the result", async () => {

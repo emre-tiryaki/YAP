@@ -7,11 +7,11 @@ const empty: SearchResults = { projects: [], plans: [], tasks: [], resources: []
 
 describe("toSearchGroups", () => {
     it("leaves out empty groups", () => {
-        expect(toSearchGroups(empty, t as never)).toEqual([]);
+        expect(toSearchGroups("ws1", empty, t as never)).toEqual([]);
     });
 
     it("lists projects, plans, tasks, resources in that order with links", () => {
-        const groups = toSearchGroups(
+        const groups = toSearchGroups("ws1", 
             {
                 projects: [{ id: "p", name: "Proj", icon: "" }],
                 plans: [{ id: "pl", projectId: "p", projectName: "Proj", name: "Plan", icon: "🚀" }],
@@ -29,12 +29,12 @@ describe("toSearchGroups", () => {
         expect(groups.map((g) => g.title)).toEqual(["search.projects", "search.plans", "search.tasks", "search.resources"]);
         const hits = groups.flatMap((g) => g.hits);
         expect(hits.map((h) => h.href)).toEqual([
-            "/projects/p",
-            "/projects/p/plans/pl",
-            "/projects/p/plans/pl?task=t",
-            "/projects/p/plans/pl?task=t",
-            "/resources/r",
-            "/resources/r2",
+            "/w/ws1/projects/p",
+            "/w/ws1/projects/p/plans/pl",
+            "/w/ws1/projects/p/plans/pl?task=t",
+            "/w/ws1/projects/p/plans/pl?task=t",
+            "/w/ws1/resources/r",
+            "/w/ws1/resources/r2",
         ]);
         const [, , task, sub] = hits;
         expect(task.detail).toBe("Proj › Plan");

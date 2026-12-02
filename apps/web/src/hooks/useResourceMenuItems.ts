@@ -17,11 +17,13 @@ import type { Resource } from "../types/resource";
 import { togglePin, usePins } from "./usePins";
 import type { ResourceOperations } from "./useResourceOperations";
 import { useTranslate } from "./useTranslate";
+import { useWorkspaceId } from "./useWorkspaceId";
 
 // Builds the ⋮ menu of a resource. `selection` is what the operations act
 // on: the clicked item, or every selected item when it is part of the
 // selection.
 export function useResourceMenuItems(ops: ResourceOperations) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const navigate = useNavigate();
     const { isPinned } = usePins();
@@ -39,7 +41,7 @@ export function useResourceMenuItems(ops: ResourceOperations) {
                 key: "open",
                 label: t("resources.open"),
                 Icon: FiExternalLink,
-                onSelect: () => void navigate(`/resources/${resource.id}`),
+                onSelect: () => void navigate(`/w/${ws}/resources/${resource.id}`),
             });
         if (single && writable)
             items.push({
@@ -108,7 +110,7 @@ export function useResourceMenuItems(ops: ResourceOperations) {
                             kind: "resource",
                             id: resource.id,
                             label: resource.name,
-                            href: `/resources/${resource.id}`,
+                            href: `/w/${ws}/resources/${resource.id}`,
                         }),
                 },
             );

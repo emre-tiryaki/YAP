@@ -9,6 +9,7 @@ import { setPinDragData } from "../util/pinDrag";
 import { CardMenu } from "./CardMenu";
 import { ProgressRing } from "./ProgressRing";
 import { ProjectDialogs } from "./ProjectDialogs";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 type ProjectCardProps = {
     project: Project;
@@ -17,13 +18,14 @@ type ProjectCardProps = {
 };
 
 export function ProjectCard({ project, layout = "row" }: ProjectCardProps) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const [action, setAction] = useState<CardAction | null>(null);
     const pin: Pin = {
         kind: "project",
         id: project.id,
         label: project.name,
-        href: `/projects/${project.id}`,
+        href: `/w/${ws}/projects/${project.id}`,
     };
     const dialogs = (
         <ProjectDialogs
@@ -37,7 +39,7 @@ export function ProjectCard({ project, layout = "row" }: ProjectCardProps) {
         return (
             <div className="relative h-full">
                 <Link
-                    to={`/projects/${project.id}`}
+                    to={`/w/${ws}/projects/${project.id}`}
                     onDragStart={(event) => setPinDragData(event, pin)}
                     className={`flex h-full flex-col rounded-xl border border-gray-200 bg-white p-5 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-accent ${accent.hoverBorder}`}
                 >
@@ -85,7 +87,7 @@ export function ProjectCard({ project, layout = "row" }: ProjectCardProps) {
     return (
         <div className="relative">
             <Link
-                to={`/projects/${project.id}`}
+                to={`/w/${ws}/projects/${project.id}`}
                 onDragStart={(event) => setPinDragData(event, pin)}
                 className={`flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-3 pr-12 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-accent ${accent.hoverBorder}`}
             >

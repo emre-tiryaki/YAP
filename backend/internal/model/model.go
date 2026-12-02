@@ -25,7 +25,16 @@ type Session struct {
 	DisplayName   string
 	WorkspaceID   string
 	WorkspaceName string
+	WorkspaceKind string
 	MembershipID  string
+}
+
+// WorkspaceInfo is one workspace a user is a live member of.
+type WorkspaceInfo struct {
+	ID           string
+	Name         string
+	Kind         string
+	MembershipID string
 }
 
 // Profile is the editable identity shown for a session: the user's display

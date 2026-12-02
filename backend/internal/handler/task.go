@@ -11,24 +11,24 @@ import (
 )
 
 type TaskHandler struct {
-	session model.Session
+	session SessionFunc
 	svc     *service.TaskService
 }
 
-func NewTaskHandler(session model.Session, svc *service.TaskService) *TaskHandler {
+func NewTaskHandler(session SessionFunc, svc *service.TaskService) *TaskHandler {
 	return &TaskHandler{session: session, svc: svc}
 }
 
 func (h *TaskHandler) Register(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/tasks/upcoming", h.upcoming)
-	mux.HandleFunc("POST /api/projects/{id}/tasks", h.create)
-	mux.HandleFunc("GET /api/projects/{id}/plans/{planId}/tasks", h.listByPlan)
-	mux.HandleFunc("POST /api/tasks/{id}/move", h.move)
-	mux.HandleFunc("PATCH /api/tasks/{id}", h.update)
-	mux.HandleFunc("DELETE /api/tasks/{id}", h.delete)
-	mux.HandleFunc("GET /api/tasks/{id}/subtasks", h.listSubtasks)
-	mux.HandleFunc("POST /api/tasks/{id}/subtasks", h.createSubtask)
-	mux.HandleFunc("POST /api/tasks/{id}/done", h.setDone)
+	mux.HandleFunc("GET /api/w/{ws}/tasks/upcoming", h.upcoming)
+	mux.HandleFunc("POST /api/w/{ws}/projects/{id}/tasks", h.create)
+	mux.HandleFunc("GET /api/w/{ws}/projects/{id}/plans/{planId}/tasks", h.listByPlan)
+	mux.HandleFunc("POST /api/w/{ws}/tasks/{id}/move", h.move)
+	mux.HandleFunc("PATCH /api/w/{ws}/tasks/{id}", h.update)
+	mux.HandleFunc("DELETE /api/w/{ws}/tasks/{id}", h.delete)
+	mux.HandleFunc("GET /api/w/{ws}/tasks/{id}/subtasks", h.listSubtasks)
+	mux.HandleFunc("POST /api/w/{ws}/tasks/{id}/subtasks", h.createSubtask)
+	mux.HandleFunc("POST /api/w/{ws}/tasks/{id}/done", h.setDone)
 	h.registerActivity(mux)
 }
 
@@ -182,7 +182,12 @@ func toSubtaskResponse(t model.Task) subtaskResponse {
 }
 
 func (h *TaskHandler) upcoming(w http.ResponseWriter, r *http.Request) {
-	tasks, err := h.svc.Upcoming(r.Context(), h.session)
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	tasks, err := h.svc.Upcoming(r.Context(), sess)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -195,6 +200,11 @@ func (h *TaskHandler) upcoming(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *TaskHandler) create(w http.ResponseWriter, r *http.Request) {
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	var req createTaskRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeError(w, r, err)
@@ -221,7 +231,7 @@ func (h *TaskHandler) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	task, err := h.svc.Create(r.Context(), h.session, r.PathValue("id"), service.CreateTaskInput{
+	task, err := h.svc.Create(r.Context(), sess, r.PathValue("id"), service.CreateTaskInput{
 		Title:       req.Title,
 		Description: req.Description,
 		DueDate:     due,
@@ -238,7 +248,12 @@ func (h *TaskHandler) create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *TaskHandler) listByPlan(w http.ResponseWriter, r *http.Request) {
-	tasks, err := h.svc.ListByPlan(r.Context(), h.session, r.PathValue("id"), r.PathValue("planId"))
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	tasks, err := h.svc.ListByPlan(r.Context(), sess, r.PathValue("id"), r.PathValue("planId"))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -251,12 +266,17 @@ func (h *TaskHandler) listByPlan(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *TaskHandler) move(w http.ResponseWriter, r *http.Request) {
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	var req moveTaskRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeError(w, r, err)
 		return
 	}
-	err := h.svc.Move(r.Context(), h.session, r.PathValue("id"), service.MoveTaskInput{
+	err = h.svc.Move(r.Context(), sess, r.PathValue("id"), service.MoveTaskInput{
 		StatusID: req.StatusID,
 		Index:    req.Index,
 	})
@@ -268,7 +288,12 @@ func (h *TaskHandler) move(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *TaskHandler) delete(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.Delete(r.Context(), h.session, r.PathValue("id")); err != nil {
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if err := h.svc.Delete(r.Context(), sess, r.PathValue("id")); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -300,6 +325,11 @@ type updateTaskRequest struct {
 }
 
 func (h *TaskHandler) update(w http.ResponseWriter, r *http.Request) {
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	var req updateTaskRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeError(w, r, err)
@@ -346,7 +376,7 @@ func (h *TaskHandler) update(w http.ResponseWriter, r *http.Request) {
 		in.StartDate, in.StartDateSet = start, true
 	}
 
-	task, err := h.svc.Update(r.Context(), h.session, r.PathValue("id"), in)
+	task, err := h.svc.Update(r.Context(), sess, r.PathValue("id"), in)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -355,7 +385,12 @@ func (h *TaskHandler) update(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *TaskHandler) listSubtasks(w http.ResponseWriter, r *http.Request) {
-	tasks, err := h.svc.Subtasks(r.Context(), h.session, r.PathValue("id"))
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	tasks, err := h.svc.Subtasks(r.Context(), sess, r.PathValue("id"))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -368,12 +403,17 @@ func (h *TaskHandler) listSubtasks(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *TaskHandler) createSubtask(w http.ResponseWriter, r *http.Request) {
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	var req createSubtaskRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeError(w, r, err)
 		return
 	}
-	task, err := h.svc.CreateSubtask(r.Context(), h.session, r.PathValue("id"), req.Title)
+	task, err := h.svc.CreateSubtask(r.Context(), sess, r.PathValue("id"), req.Title)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -382,12 +422,17 @@ func (h *TaskHandler) createSubtask(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *TaskHandler) setDone(w http.ResponseWriter, r *http.Request) {
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	var req setDoneRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeError(w, r, err)
 		return
 	}
-	task, err := h.svc.SetDone(r.Context(), h.session, r.PathValue("id"), req.Done)
+	task, err := h.svc.SetDone(r.Context(), sess, r.PathValue("id"), req.Done)
 	if err != nil {
 		writeError(w, r, err)
 		return

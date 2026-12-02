@@ -6,12 +6,14 @@ import { TextInput } from "./TextInput";
 import { SubmitButton } from "./SubmitButton";
 import { IconPicker } from "./IconPicker";
 import { useNavigate } from "react-router";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 type CreateProjectFormProps = {
     onDone: () => void;
 };
 
 export function CreateProjectForm({ onDone }: CreateProjectFormProps) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const createProject = useCreateProjects();
     const navigate = useNavigate();
@@ -26,7 +28,7 @@ export function CreateProjectForm({ onDone }: CreateProjectFormProps) {
             {
                 onSuccess: (project) => {
                     onDone();
-                    navigate(`/projects/${project.id}`);
+                    navigate(`/w/${ws}/projects/${project.id}`);
                 },
             },
         );

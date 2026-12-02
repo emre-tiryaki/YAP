@@ -60,9 +60,9 @@ describe("ResourceTree", () => {
 
     it("links items to their page and has a trash link with a count", () => {
         setup({ trashCount: 3 });
-        expect(screen.getByRole("link", { name: "top.txt" })).toHaveAttribute("href", "/resources/f2");
+        expect(screen.getByRole("link", { name: "top.txt" })).toHaveAttribute("href", "/w/ws1/resources/f2");
         const trash = screen.getByRole("link", { name: new RegExp(en["resources.trash"]) });
-        expect(trash).toHaveAttribute("href", "/resources/trash");
+        expect(trash).toHaveAttribute("href", "/w/ws1/resources/trash");
         expect(trash).toHaveTextContent("3");
     });
 

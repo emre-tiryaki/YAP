@@ -17,6 +17,8 @@ type SessionRepository interface {
 	InsertWorkspace(ctx context.Context, q database.DBTX, id, kind, name, now string) error
 	InsertMembership(ctx context.Context, q database.DBTX, id, workspaceID, userID, role, now string) error
 	PersonalSession(ctx context.Context, q database.DBTX, u model.User) (model.Session, error)
+	SessionForWorkspace(ctx context.Context, q database.DBTX, userID, workspaceID string) (model.Session, error)
+	UserWorkspaces(ctx context.Context, q database.DBTX, userID string) ([]model.WorkspaceInfo, error)
 }
 
 type SesionService struct {
@@ -63,4 +65,18 @@ func (s *SesionService) Bootstrap(ctx context.Context, displayName string) (mode
 		return model.Session{}, err
 	}
 	return session, nil
+}
+
+// ForWorkspace returns the user's session in a workspace, or ErrNotFound when
+// the workspace is unknown or deleted or the user is not a live member.
+func (s *SesionService) ForWorkspace(ctx context.Context, userID, workspaceID string) (model.Session, error) {
+	session, err := s.repo.SessionForWorkspace(ctx, s.db, userID, workspaceID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return model.Session{}, ErrNotFound
+	}
+	return session, err
+}
+
+func (s *SesionService) Workspaces(ctx context.Context, userID string) ([]model.WorkspaceInfo, error) {
+	return s.repo.UserWorkspaces(ctx, s.db, userID)
 }

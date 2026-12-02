@@ -3,8 +3,10 @@ import { Link } from "react-router";
 import { useTranslate } from "../hooks/useTranslate";
 import { Button } from "./Button";
 import { ErrorState } from "./ErrorState";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 function ErrorFallback() {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     return (
         <div className="min-h-0 flex-1 overflow-auto">
@@ -20,7 +22,7 @@ function ErrorFallback() {
                             {t("error.retry")}
                         </Button>
                         <Link
-                            to="/home"
+                            to={`/w/${ws}/home`}
                             className="inline-flex h-8 items-center rounded-md bg-accent px-3 text-sm font-medium text-accent-fg hover:opacity-90"
                         >
                             {t("error.goHome")}

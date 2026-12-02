@@ -7,6 +7,7 @@ import type { Resource } from "../types/resource";
 import { codeLanguage } from "../util/codeLanguage";
 import { Button } from "./Button";
 import { CodeEditor } from "./CodeEditor";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 // TipTap is only needed for the markdown preview.
 const MarkdownView = lazy(() =>
@@ -24,6 +25,7 @@ type TextFileEditorProps = {
 // Loads a text file and hands it to the editor. Reloading after a conflict
 // loads the newest revision into a fresh editor.
 export function TextFileEditor({ resource, isMarkdown, readOnly }: TextFileEditorProps) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     // The revision the editor started from; later saves bump it inside the
     // editor without reloading the text.
@@ -46,7 +48,7 @@ export function TextFileEditor({ resource, isMarkdown, readOnly }: TextFileEdito
             initialText={text.data}
             isMarkdown={isMarkdown}
             readOnly={readOnly}
-            onReload={async () => setBase(await getResource(base.id))}
+            onReload={async () => setBase(await getResource(ws, base.id))}
         />
     );
 }
@@ -62,6 +64,7 @@ type EditorBodyProps = {
 };
 
 function EditorBody({ resource, initialText, isMarkdown, readOnly, onReload }: EditorBodyProps) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const settings = useUserSettings().data ?? defaultUserSettings;
     const save = useSaveResourceText();
@@ -86,7 +89,7 @@ function EditorBody({ resource, initialText, isMarkdown, readOnly, onReload }: E
         if (!force && sent === savedText) return;
         setStatus("saving");
         try {
-            const rev = force ? (await getResource(resource.id)).revision : revision;
+            const rev = force ? (await getResource(ws, resource.id)).revision : revision;
             const saved = await save.mutateAsync({ id: resource.id, revision: rev, text: sent });
             setRevision(saved.revision);
             setSavedText(sent);
@@ -116,9 +119,9 @@ function EditorBody({ resource, initialText, isMarkdown, readOnly, onReload }: E
             // someone else's change.
             const { isDirty, text, revision, status } = latest.current;
             if (isDirty && status !== "conflict" && !readOnly)
-                void saveResourceText(resource.id, revision, text).catch(() => undefined);
+                void saveResourceText(ws, resource.id, revision, text).catch(() => undefined);
         };
-    }, [resource.id, readOnly]);
+    }, [ws, resource.id, readOnly]);
 
     function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {

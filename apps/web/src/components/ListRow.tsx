@@ -11,6 +11,7 @@ import type { PlanTask, TaskPropertyKey } from "../types/task";
 import { taskKey } from "../util/taskKey";
 import { CardMenu } from "./CardMenu";
 import { TaskProperties } from "./TaskProperties";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 type ListRowProps = {
     task: PlanTask;
@@ -79,6 +80,7 @@ function RowContent({
     // keyboard drag handle (Space) while Enter opens the task.
     dragProps: HTMLAttributes<HTMLDivElement>;
 }) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const setDone = useSetTaskDone(projectId, planId);
     const isDone = task.completedAt !== null;
@@ -145,7 +147,7 @@ function RowContent({
                             kind: "task",
                             id: task.id,
                             label: task.title,
-                            href: `/projects/${projectId}/plans/${planId}`,
+                            href: `/w/${ws}/projects/${projectId}/plans/${planId}`,
                             projectId,
                         }}
                     />

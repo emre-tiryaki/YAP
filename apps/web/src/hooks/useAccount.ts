@@ -4,6 +4,7 @@ import {
     resetAccount,
     type ResetAccountOptions,
 } from "../api/client";
+import { useWorkspaceId } from "./useWorkspaceId";
 
 // Device-only state (pins, preferences, layout) lives under this prefix.
 const LOCAL_STORAGE_PREFIX = "yap.";
@@ -18,13 +19,14 @@ function clearLocalState() {
 }
 
 export function useResetAccount() {
+    const ws = useWorkspaceId();
     return useMutation({
         mutationFn: (options: ResetAccountOptions) => resetAccount(options),
         onSuccess: () => {
             clearLocalState();
             // A full reload drops every cached query and in-memory store, so
             // the app starts like on a first run.
-            window.location.assign("/home");
+            window.location.assign(`/w/${ws}/home`);
         },
     });
 }

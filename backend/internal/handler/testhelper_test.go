@@ -2,9 +2,11 @@ package handler
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -20,6 +22,7 @@ import (
 
 type testEnv struct {
 	mux     *http.ServeMux
+	db      *sql.DB
 	session model.Session
 	llm     *fakeAILLM
 	keys    *memAIKeys
@@ -37,7 +40,8 @@ func newTestEnv(t *testing.T) testEnv {
 	}
 	t.Cleanup(func() { db.Close() })
 
-	session, err := service.NewSessionService(db, repository.NewSessionRepository()).Bootstrap(ctx, "tester")
+	sessionSvc := service.NewSessionService(db, repository.NewSessionRepository())
+	session, err := sessionSvc.Bootstrap(ctx, "tester")
 	if err != nil {
 		t.Fatalf("Bootstrap() error = %v", err)
 	}
@@ -49,31 +53,33 @@ func newTestEnv(t *testing.T) testEnv {
 	commentSvc := service.NewCommentService(db, taskRepo, repository.NewCommentRepository())
 	labelSvc := service.NewLabelService(db, projectRepo, repository.NewLabelRepository())
 
+	sessions := LocalSessions(session.UserID, sessionSvc)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/hello-world", HelloWorld)
-	NewWorkspaceHandler(session, service.NewWorkspaceService(db, repository.NewWorkspaceRepository())).Register(mux)
-	NewProjectHandler(session, projectSvc).Register(mux)
-	NewTaskHandler(session, taskSvc).Register(mux)
-	NewCommentHandler(session, commentSvc).Register(mux)
-	NewLabelHandler(session, labelSvc).Register(mux)
+	NewWorkspaceListHandler(session.UserID, sessionSvc).Register(mux)
+	NewWorkspaceHandler(sessions, service.NewWorkspaceService(db, repository.NewWorkspaceRepository())).Register(mux)
+	NewProjectHandler(sessions, projectSvc).Register(mux)
+	NewTaskHandler(sessions, taskSvc).Register(mux)
+	NewCommentHandler(sessions, commentSvc).Register(mux)
+	NewLabelHandler(sessions, labelSvc).Register(mux)
 
 	store, err := storage.NewFS(t.TempDir())
 	if err != nil {
 		t.Fatalf("storage.NewFS() error = %v", err)
 	}
 	resourceSvc := service.NewResourceService(db, repository.NewResourceRepository(), taskRepo, store)
-	NewResourceHandler(session, resourceSvc).Register(mux)
+	NewResourceHandler(sessions, resourceSvc).Register(mux)
 	// GitHub is not configured and nobody is connected; no request leaves
 	// the test.
 	githubSvc := service.NewGitHubService(github.New(""), memCreds{}, false)
 	repoSvc := service.NewRepositoryService(db, repository.NewRepoRepository(), resourceSvc, githubSvc,
 		repository.NewSettingsRepository(), store, repofetch.NewFetcher(&repofetch.Git{}, repofetch.DefaultLimits))
 	NewGitHubHandler(session, githubSvc).Register(mux)
-	NewRepositoryHandler(session, repoSvc).Register(mux)
+	NewRepositoryHandler(sessions, repoSvc).Register(mux)
 	NewSettingsHandler(session, service.NewSettingsService(db, repository.NewSettingsRepository())).Register(mux)
 	NewAccountHandler(session, service.NewAccountService(db, repository.NewAccountRepository(), repository.NewResourceRepository(),
 		repository.NewWorkspaceRepository(), repository.NewSettingsRepository(), store, "tester")).Register(mux)
-	NewSearchHandler(session, service.NewSearchService(db, repository.NewSearchRepository())).Register(mux)
+	NewSearchHandler(sessions, service.NewSearchService(db, repository.NewSearchRepository())).Register(mux)
 
 	aiRepo := repository.NewAIRepository()
 	fake, keys := &fakeAILLM{models: []string{"m1", "m2"}}, &memAIKeys{keys: map[string]string{}}
@@ -87,11 +93,19 @@ func newTestEnv(t *testing.T) testEnv {
 	t.Cleanup(chats.Wait)
 	NewAIHandler(session, chats, conns).Register(mux)
 
-	return testEnv{mux: mux, session: session, llm: fake, keys: keys, waitAI: chats.Wait}
+	return testEnv{mux: mux, db: db, session: session, llm: fake, keys: keys, waitAI: chats.Wait}
+}
+
+// wsRoute matches the workspace-scoped route prefixes; ws prefixes them with the personal workspace.
+var wsRoute = regexp.MustCompile(`^/api/(projects|tasks|comments|labels|resources|workspace|search)\b`)
+
+func (e testEnv) ws(path string) string {
+	return wsRoute.ReplaceAllString(path, "/api/w/"+e.session.WorkspaceID+"/$1")
 }
 
 func (e testEnv) do(t *testing.T, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
+	path = e.ws(path)
 	var req *http.Request
 	if body == "" {
 		req = httptest.NewRequest(method, path, nil)

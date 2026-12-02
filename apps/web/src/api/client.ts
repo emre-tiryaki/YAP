@@ -54,7 +54,11 @@ import type {
     TaskPriority,
     UpdateTaskInput,
 } from "../types/task";
-import type { UpdateWorkspaceInput, Workspace } from "../types/workspace";
+import type {
+    UpdateWorkspaceInput,
+    Workspace,
+    WorkspaceSummary,
+} from "../types/workspace";
 import type {
     AddRepositoryInput,
     CheckoutError,
@@ -428,17 +432,35 @@ function toComment(dto: CommentDto): Comment {
     };
 }
 
-export async function getWorkspace(): Promise<Workspace> {
-    const dto = await request<WorkspaceDto>("/api/workspace");
+type WorkspaceSummaryDto = {
+    id: string;
+    name: string;
+    kind: "personal" | "team";
+    membership_id: string;
+};
+
+export async function listWorkspaces(): Promise<WorkspaceSummary[]> {
+    const dtos = await request<WorkspaceSummaryDto[]>("/api/workspaces");
+    return dtos.map((d) => ({
+        id: d.id,
+        name: d.name,
+        kind: d.kind,
+        membershipId: d.membership_id,
+    }));
+}
+
+export async function getWorkspace(workspaceId: string): Promise<Workspace> {
+    const dto = await request<WorkspaceDto>(`/api/w/${workspaceId}/workspace`);
     return { id: dto.id, name: dto.name, username: dto.user_name };
 }
 
 export async function search(
+    workspaceId: string,
     query: string,
     signal?: AbortSignal,
 ): Promise<SearchResults> {
     const params = new URLSearchParams({ q: query });
-    const dto = await request<SearchResultsDto>(`/api/search?${params}`, {
+    const dto = await request<SearchResultsDto>(`/api/w/${workspaceId}/search?${params}`, {
         signal,
     });
     return {
@@ -476,52 +498,55 @@ export async function search(
     };
 }
 
-export async function listProjects(): Promise<Project[]> {
-    const dtos = await request<ProjectDto[]>("/api/projects");
+export async function listProjects(workspaceId: string): Promise<Project[]> {
+    const dtos = await request<ProjectDto[]>(`/api/w/${workspaceId}/projects`);
     return dtos.map(toProject);
 }
 
 export async function createProject(
+    workspaceId: string,
     input: CreateProjectInput,
 ): Promise<Project> {
-    const dto = await request<ProjectDto>("/api/projects", {
+    const dto = await request<ProjectDto>(`/api/w/${workspaceId}/projects`, {
         method: "POST",
         body: JSON.stringify(input),
     });
     return toProject(dto);
 }
 
-export async function getProject(projectId: string): Promise<Project> {
-    const dto = await request<ProjectDto>(`/api/projects/${projectId}`)
+export async function getProject(workspaceId: string, projectId: string): Promise<Project> {
+    const dto = await request<ProjectDto>(`/api/w/${workspaceId}/projects/${projectId}`)
     return toProject(dto)
 }
 
-export async function listPlans(projectId: string): Promise<Plan[]> {
-    const dtos = await request<PlanDto[]>(`/api/projects/${projectId}/plans`)
+export async function listPlans(workspaceId: string, projectId: string): Promise<Plan[]> {
+    const dtos = await request<PlanDto[]>(`/api/w/${workspaceId}/projects/${projectId}/plans`)
     return dtos.map(toPlan)
 }
 
 export async function createPlan(
+    workspaceId: string,
     projectId: string,
     input: CreatePlanInput,
 ): Promise<Plan> {
-    const dto = await request<PlanDto>(`/api/projects/${projectId}/plans`, {
+    const dto = await request<PlanDto>(`/api/w/${workspaceId}/projects/${projectId}/plans`, {
         method: "POST",
         body: JSON.stringify(input),
     });
     return toPlan(dto);
 }
 
-export async function listUpcomingTasks(): Promise<Task[]> {
-    const dtos = await request<TaskDto[]>(`/api/tasks/upcoming`);
+export async function listUpcomingTasks(workspaceId: string): Promise<Task[]> {
+    const dtos = await request<TaskDto[]>(`/api/w/${workspaceId}/tasks/upcoming`);
     return dtos.map(toTask);
 }
 
 export async function createTask(
+    workspaceId: string,
     projectId: string,
     input: CreateTaskInput,
 ): Promise<Task> {
-    const dto = await request<TaskDto>(`/api/projects/${projectId}/tasks`, {
+    const dto = await request<TaskDto>(`/api/w/${workspaceId}/projects/${projectId}/tasks`, {
         method: "POST",
         body: JSON.stringify({
             title: input.title,
@@ -536,45 +561,48 @@ export async function createTask(
     return toTask(dto);
 }
 
-function planPath(projectId: string, planId: string): string {
-    return `/api/projects/${projectId}/plans/${planId}`;
+function planPath(workspaceId: string, projectId: string, planId: string): string {
+    return `/api/w/${workspaceId}/projects/${projectId}/plans/${planId}`;
 }
 
-export async function getPlan(projectId: string, planId: string): Promise<Plan> {
-    const dto = await request<PlanDto>(planPath(projectId, planId));
+export async function getPlan(workspaceId: string, projectId: string, planId: string): Promise<Plan> {
+    const dto = await request<PlanDto>(planPath(workspaceId, projectId, planId));
     return toPlan(dto);
 }
 
 export async function listStatuses(
+    workspaceId: string,
     projectId: string,
     planId: string,
 ): Promise<Status[]> {
     const dtos = await request<StatusDto[]>(
-        `${planPath(projectId, planId)}/statuses`,
+        `${planPath(workspaceId, projectId, planId)}/statuses`,
     );
     return dtos.map(toStatus);
 }
 
 export async function createStatus(
+    workspaceId: string,
     projectId: string,
     planId: string,
     input: CreateStatusInput,
 ): Promise<Status> {
     const dto = await request<StatusDto>(
-        `${planPath(projectId, planId)}/statuses`,
+        `${planPath(workspaceId, projectId, planId)}/statuses`,
         { method: "POST", body: JSON.stringify(input) },
     );
     return toStatus(dto);
 }
 
 export async function updateStatus(
+    workspaceId: string,
     projectId: string,
     planId: string,
     statusId: string,
     input: UpdateStatusInput,
 ): Promise<Status> {
     const dto = await request<StatusDto>(
-        `${planPath(projectId, planId)}/statuses/${statusId}`,
+        `${planPath(workspaceId, projectId, planId)}/statuses/${statusId}`,
         { method: "PATCH", body: JSON.stringify(input) },
     );
     return toStatus(dto);
@@ -582,73 +610,79 @@ export async function updateStatus(
 
 // Deletes the status together with the tasks in it.
 export async function deleteStatus(
+    workspaceId: string,
     projectId: string,
     planId: string,
     statusId: string,
 ): Promise<void> {
-    await request<void>(`${planPath(projectId, planId)}/statuses/${statusId}`, {
+    await request<void>(`${planPath(workspaceId, projectId, planId)}/statuses/${statusId}`, {
         method: "DELETE",
     });
 }
 
 // Places the status at `index` among the other statuses of its plan.
 export async function moveStatus(
+    workspaceId: string,
     projectId: string,
     planId: string,
     statusId: string,
     index: number,
 ): Promise<void> {
     await request<void>(
-        `${planPath(projectId, planId)}/statuses/${statusId}/move`,
+        `${planPath(workspaceId, projectId, planId)}/statuses/${statusId}/move`,
         { method: "POST", body: JSON.stringify({ index }) },
     );
 }
 
 export async function listPlanTasks(
+    workspaceId: string,
     projectId: string,
     planId: string,
 ): Promise<PlanTask[]> {
     const dtos = await request<PlanTaskDto[]>(
-        `${planPath(projectId, planId)}/tasks`,
+        `${planPath(workspaceId, projectId, planId)}/tasks`,
     );
     return dtos.map(toPlanTask);
 }
 
 export async function moveTask(
+    workspaceId: string,
     taskId: string,
     input: MoveTaskInput,
 ): Promise<void> {
-    await request<void>(`/api/tasks/${taskId}/move`, {
+    await request<void>(`/api/w/${workspaceId}/tasks/${taskId}/move`, {
         method: "POST",
         body: JSON.stringify({ status_id: input.statusId, index: input.index }),
     });
 }
 
-export async function deleteTask(taskId: string): Promise<void> {
-    await request<void>(`/api/tasks/${taskId}`, { method: "DELETE" });
+export async function deleteTask(workspaceId: string, taskId: string): Promise<void> {
+    await request<void>(`/api/w/${workspaceId}/tasks/${taskId}`, { method: "DELETE" });
 }
 
 export async function updateProject(
+    workspaceId: string,
     projectId: string,
     input: UpdateProjectInput,
 ): Promise<Project> {
-    const dto = await request<ProjectDto>(`/api/projects/${projectId}`, {
+    const dto = await request<ProjectDto>(`/api/w/${workspaceId}/projects/${projectId}`, {
         method: "PATCH",
         body: JSON.stringify(input),
     });
     return toProject(dto);
 }
 
-export async function deleteProject(projectId: string): Promise<void> {
-    await request<void>(`/api/projects/${projectId}`, { method: "DELETE" });
+export async function deleteProject(workspaceId: string, projectId: string): Promise<void> {
+    await request<void>(`/api/w/${workspaceId}/projects/${projectId}`, { method: "DELETE" });
 }
 
 export async function updatePlan(
+    workspaceId: string,
     projectId: string,
     planId: string,
     input: UpdatePlanInput,
 ): Promise<Plan> {
-    const dto = await request<PlanDto>(planPath(projectId, planId), {
+    const dto = await request<PlanDto>(planPath(workspaceId, projectId, planId), {
         method: "PATCH",
         body: JSON.stringify(input),
     });
@@ -656,14 +690,16 @@ export async function updatePlan(
 }
 
 export async function deletePlan(
+    workspaceId: string,
     projectId: string,
     planId: string,
 ): Promise<void> {
-    await request<void>(planPath(projectId, planId), { method: "DELETE" });
+    await request<void>(planPath(workspaceId, projectId, planId), { method: "DELETE" });
 }
 
 // Only the fields present in `input` are sent; a null due date clears it.
 export async function updateTask(
+    workspaceId: string,
     taskId: string,
     input: UpdateTaskInput,
 ): Promise<PlanTask> {
@@ -676,7 +712,7 @@ export async function updateTask(
         body.start_date = input.startDate ? input.startDate.toISOString() : null;
     if (input.priority !== undefined) body.priority = input.priority;
     if (input.labelIds !== undefined) body.label_ids = input.labelIds;
-    const dto = await request<PlanTaskDto>(`/api/tasks/${taskId}`, {
+    const dto = await request<PlanTaskDto>(`/api/w/${workspaceId}/tasks/${taskId}`, {
         method: "PATCH",
         body: JSON.stringify(body),
     });
@@ -691,8 +727,8 @@ type TaskEventDto = {
     created_at: string;
 };
 
-export async function listTaskActivity(taskId: string): Promise<TaskEvent[]> {
-    const dtos = await request<TaskEventDto[]>(`/api/tasks/${taskId}/activity`);
+export async function listTaskActivity(workspaceId: string, taskId: string): Promise<TaskEvent[]> {
+    const dtos = await request<TaskEventDto[]>(`/api/w/${workspaceId}/tasks/${taskId}/activity`);
     return dtos.map((dto) => ({
         id: dto.id,
         action: dto.action,
@@ -711,8 +747,8 @@ type TaskRelationDto = {
     completed_at: string | null;
 };
 
-export async function listTaskRelations(taskId: string): Promise<TaskRelation[]> {
-    const dtos = await request<TaskRelationDto[]>(`/api/tasks/${taskId}/relations`);
+export async function listTaskRelations(workspaceId: string, taskId: string): Promise<TaskRelation[]> {
+    const dtos = await request<TaskRelationDto[]>(`/api/w/${workspaceId}/tasks/${taskId}/relations`);
     return dtos.map((dto) => ({
         view: dto.view,
         taskId: dto.task_id,
@@ -726,35 +762,38 @@ export async function listTaskRelations(taskId: string): Promise<TaskRelation[]>
 
 // `taskId` blocks, relates to or duplicates `relatedTaskId`.
 export async function addTaskRelation(
+    workspaceId: string,
     taskId: string,
     relatedTaskId: string,
     kind: RelationKind,
 ): Promise<void> {
-    await request<void>(`/api/tasks/${taskId}/relations`, {
+    await request<void>(`/api/w/${workspaceId}/tasks/${taskId}/relations`, {
         method: "POST",
         body: JSON.stringify({ related_task_id: relatedTaskId, kind }),
     });
 }
 
 export async function removeTaskRelation(
+    workspaceId: string,
     taskId: string,
     relatedTaskId: string,
 ): Promise<void> {
-    await request<void>(`/api/tasks/${taskId}/relations/${relatedTaskId}`, {
+    await request<void>(`/api/w/${workspaceId}/tasks/${taskId}/relations/${relatedTaskId}`, {
         method: "DELETE",
     });
 }
 
-export async function listSubtasks(taskId: string): Promise<Subtask[]> {
-    const dtos = await request<SubtaskDto[]>(`/api/tasks/${taskId}/subtasks`);
+export async function listSubtasks(workspaceId: string, taskId: string): Promise<Subtask[]> {
+    const dtos = await request<SubtaskDto[]>(`/api/w/${workspaceId}/tasks/${taskId}/subtasks`);
     return dtos.map(toSubtask);
 }
 
 export async function createSubtask(
+    workspaceId: string,
     parentId: string,
     title: string,
 ): Promise<Subtask> {
-    const dto = await request<SubtaskDto>(`/api/tasks/${parentId}/subtasks`, {
+    const dto = await request<SubtaskDto>(`/api/w/${workspaceId}/tasks/${parentId}/subtasks`, {
         method: "POST",
         body: JSON.stringify({ title }),
     });
@@ -763,26 +802,28 @@ export async function createSubtask(
 
 // Marks the task finished or reopens it. Its status and position are kept.
 export async function setTaskDone(
+    workspaceId: string,
     taskId: string,
     done: boolean,
 ): Promise<Subtask> {
-    const dto = await request<SubtaskDto>(`/api/tasks/${taskId}/done`, {
+    const dto = await request<SubtaskDto>(`/api/w/${workspaceId}/tasks/${taskId}/done`, {
         method: "POST",
         body: JSON.stringify({ done }),
     });
     return toSubtask(dto);
 }
 
-export async function listComments(taskId: string): Promise<Comment[]> {
-    const dtos = await request<CommentDto[]>(`/api/tasks/${taskId}/comments`);
+export async function listComments(workspaceId: string, taskId: string): Promise<Comment[]> {
+    const dtos = await request<CommentDto[]>(`/api/w/${workspaceId}/tasks/${taskId}/comments`);
     return dtos.map(toComment);
 }
 
 export async function createComment(
+    workspaceId: string,
     taskId: string,
     body: string,
 ): Promise<Comment> {
-    const dto = await request<CommentDto>(`/api/tasks/${taskId}/comments`, {
+    const dto = await request<CommentDto>(`/api/w/${workspaceId}/tasks/${taskId}/comments`, {
         method: "POST",
         body: JSON.stringify({ body }),
     });
@@ -790,24 +831,26 @@ export async function createComment(
 }
 
 export async function updateComment(
+    workspaceId: string,
     commentId: string,
     body: string,
 ): Promise<Comment> {
-    const dto = await request<CommentDto>(`/api/comments/${commentId}`, {
+    const dto = await request<CommentDto>(`/api/w/${workspaceId}/comments/${commentId}`, {
         method: "PATCH",
         body: JSON.stringify({ body }),
     });
     return toComment(dto);
 }
 
-export async function deleteComment(commentId: string): Promise<void> {
-    await request<void>(`/api/comments/${commentId}`, { method: "DELETE" });
+export async function deleteComment(workspaceId: string, commentId: string): Promise<void> {
+    await request<void>(`/api/w/${workspaceId}/comments/${commentId}`, { method: "DELETE" });
 }
 
 export async function updateWorkspace(
+    workspaceId: string,
     input: UpdateWorkspaceInput,
 ): Promise<Workspace> {
-    const dto = await request<WorkspaceDto>("/api/workspace", {
+    const dto = await request<WorkspaceDto>(`/api/w/${workspaceId}/workspace`, {
         method: "PATCH",
         body: JSON.stringify({ name: input.name, user_name: input.username }),
     });
@@ -865,29 +908,30 @@ function toLinkedTask(dto: LinkedTaskDto): LinkedTask {
 }
 
 // Every live resource of the workspace; the tree is built from parentId.
-export async function listResources(): Promise<Resource[]> {
-    const dtos = await request<ResourceDto[]>("/api/resources");
+export async function listResources(workspaceId: string): Promise<Resource[]> {
+    const dtos = await request<ResourceDto[]>(`/api/w/${workspaceId}/resources`);
     return dtos.map(toResource);
 }
 
-export async function getResource(id: string): Promise<Resource> {
-    return toResource(await request<ResourceDto>(`/api/resources/${id}`));
+export async function getResource(workspaceId: string, id: string): Promise<Resource> {
+    return toResource(await request<ResourceDto>(`/api/w/${workspaceId}/resources/${id}`));
 }
 
-export async function listTrash(): Promise<Resource[]> {
-    const dtos = await request<ResourceDto[]>("/api/resources/trash");
+export async function listTrash(workspaceId: string): Promise<Resource[]> {
+    const dtos = await request<ResourceDto[]>(`/api/w/${workspaceId}/resources/trash`);
     return dtos.map(toResource);
 }
 
-export async function emptyTrash(): Promise<void> {
-    await request<void>("/api/resources/trash", { method: "DELETE" });
+export async function emptyTrash(workspaceId: string): Promise<void> {
+    await request<void>(`/api/w/${workspaceId}/resources/trash`, { method: "DELETE" });
 }
 
 export async function createFolder(
+    workspaceId: string,
     parentId: string | null,
     name: string,
 ): Promise<Resource> {
-    const dto = await request<ResourceDto>("/api/resources/folders", {
+    const dto = await request<ResourceDto>(`/api/w/${workspaceId}/resources/folders`, {
         method: "POST",
         body: JSON.stringify({ parent_id: parentId, name }),
     });
@@ -896,10 +940,11 @@ export async function createFolder(
 
 // Creates an empty file, ready to be edited.
 export async function createFile(
+    workspaceId: string,
     parentId: string | null,
     name: string,
 ): Promise<Resource> {
-    const dto = await request<ResourceDto>("/api/resources/files", {
+    const dto = await request<ResourceDto>(`/api/w/${workspaceId}/resources/files`, {
         method: "POST",
         body: JSON.stringify({ parent_id: parentId, name }),
     });
@@ -907,6 +952,7 @@ export async function createFile(
 }
 
 export async function uploadFile(
+    workspaceId: string,
     parentId: string | null,
     file: File,
     onConflict: OnConflict,
@@ -914,7 +960,7 @@ export async function uploadFile(
 ): Promise<Resource> {
     const query = new URLSearchParams({ name, on_conflict: onConflict });
     if (parentId) query.set("parent_id", parentId);
-    const dto = await send<ResourceDto>(`/api/resources/upload?${query}`, {
+    const dto = await send<ResourceDto>(`/api/w/${workspaceId}/resources/upload?${query}`, {
         method: "POST",
         headers: file.type ? { "Content-Type": file.type } : undefined,
         body: file,
@@ -925,18 +971,20 @@ export async function uploadFile(
 // URL of a file's bytes, for previews (inline) and downloads. The revision
 // busts the browser cache once the content changes.
 export function resourceContentUrl(
+    workspaceId: string,
     resource: Pick<Resource, "id" | "revision">,
     download = false,
 ): string {
     const query = new URLSearchParams({ v: String(resource.revision) });
     if (download) query.set("download", "1");
-    return `/api/resources/${resource.id}/content?${query}`;
+    return `/api/w/${workspaceId}/resources/${resource.id}/content?${query}`;
 }
 
 export async function readResourceText(
+    workspaceId: string,
     resource: Pick<Resource, "id" | "revision">,
 ): Promise<string> {
-    const response = await fetch(resourceContentUrl(resource));
+    const response = await fetch(resourceContentUrl(workspaceId, resource));
     if (!response.ok) {
         const body: unknown = await response.json().catch(() => null);
         const code =
@@ -954,12 +1002,13 @@ export async function readResourceText(
 // Saves the text of a file. Rejected with 409 "stale" when the file changed
 // since `revision` was read.
 export async function saveResourceText(
+    workspaceId: string,
     id: string,
     revision: number,
     text: string,
 ): Promise<Resource> {
     const dto = await send<ResourceDto>(
-        `/api/resources/${id}/content?revision=${revision}`,
+        `/api/w/${workspaceId}/resources/${id}/content?revision=${revision}`,
         {
             method: "PUT",
             headers: { "Content-Type": "text/plain; charset=utf-8" },
@@ -970,10 +1019,11 @@ export async function saveResourceText(
 }
 
 export async function renameResource(
+    workspaceId: string,
     id: string,
     name: string,
 ): Promise<Resource> {
-    const dto = await request<ResourceDto>(`/api/resources/${id}`, {
+    const dto = await request<ResourceDto>(`/api/w/${workspaceId}/resources/${id}`, {
         method: "PATCH",
         body: JSON.stringify({ name }),
     });
@@ -981,11 +1031,12 @@ export async function renameResource(
 }
 
 export async function moveResource(
+    workspaceId: string,
     id: string,
     parentId: string | null,
     onConflict: OnConflict,
 ): Promise<Resource> {
-    const dto = await request<ResourceDto>(`/api/resources/${id}/move`, {
+    const dto = await request<ResourceDto>(`/api/w/${workspaceId}/resources/${id}/move`, {
         method: "POST",
         body: JSON.stringify({ parent_id: parentId, on_conflict: onConflict }),
     });
@@ -993,47 +1044,49 @@ export async function moveResource(
 }
 
 export async function copyResource(
+    workspaceId: string,
     id: string,
     parentId: string | null,
     onConflict: OnConflict,
 ): Promise<Resource> {
-    const dto = await request<ResourceDto>(`/api/resources/${id}/copy`, {
+    const dto = await request<ResourceDto>(`/api/w/${workspaceId}/resources/${id}/copy`, {
         method: "POST",
         body: JSON.stringify({ parent_id: parentId, on_conflict: onConflict }),
     });
     return toResource(dto);
 }
 
-export async function trashResource(id: string): Promise<void> {
-    await request<void>(`/api/resources/${id}/trash`, { method: "POST" });
+export async function trashResource(workspaceId: string, id: string): Promise<void> {
+    await request<void>(`/api/w/${workspaceId}/resources/${id}/trash`, { method: "POST" });
 }
 
-export async function restoreResource(id: string): Promise<Resource> {
-    const dto = await request<ResourceDto>(`/api/resources/${id}/restore`, {
+export async function restoreResource(workspaceId: string, id: string): Promise<Resource> {
+    const dto = await request<ResourceDto>(`/api/w/${workspaceId}/resources/${id}/restore`, {
         method: "POST",
     });
     return toResource(dto);
 }
 
 // Deletes a trashed item for good.
-export async function purgeResource(id: string): Promise<void> {
-    await request<void>(`/api/resources/${id}`, { method: "DELETE" });
+export async function purgeResource(workspaceId: string, id: string): Promise<void> {
+    await request<void>(`/api/w/${workspaceId}/resources/${id}`, { method: "DELETE" });
 }
 
-function eventsPath(scope: ResourceEventScope): string {
+function eventsPath(workspaceId: string, scope: ResourceEventScope): string {
     switch (scope.kind) {
         case "workspace":
-            return "/api/resources/events";
+            return `/api/w/${workspaceId}/resources/events`;
         case "resource":
-            return `/api/resources/${scope.id}/events`;
+            return `/api/w/${workspaceId}/resources/${scope.id}/events`;
         case "project":
-            return `/api/projects/${scope.id}/resource-events`;
+            return `/api/w/${workspaceId}/projects/${scope.id}/resource-events`;
     }
 }
 
 // A page of the activity log, newest first; `before` is the id of the oldest
 // event already shown.
 export async function listResourceEvents(
+    workspaceId: string,
     scope: ResourceEventScope,
     before: string | null,
     limit: number,
@@ -1041,36 +1094,38 @@ export async function listResourceEvents(
     const query = new URLSearchParams({ limit: String(limit) });
     if (before) query.set("before", before);
     const dtos = await request<ResourceEventDto[]>(
-        `${eventsPath(scope)}?${query}`,
+        `${eventsPath(workspaceId, scope)}?${query}`,
     );
     return dtos.map(toResourceEvent);
 }
 
-export async function listResourceTasks(id: string): Promise<LinkedTask[]> {
-    const dtos = await request<LinkedTaskDto[]>(`/api/resources/${id}/tasks`);
+export async function listResourceTasks(workspaceId: string, id: string): Promise<LinkedTask[]> {
+    const dtos = await request<LinkedTaskDto[]>(`/api/w/${workspaceId}/resources/${id}/tasks`);
     return dtos.map(toLinkedTask);
 }
 
 // Resources linked to a task; trashed ones included (trashedAt is set).
-export async function listTaskResources(taskId: string): Promise<Resource[]> {
-    const dtos = await request<ResourceDto[]>(`/api/tasks/${taskId}/resources`);
+export async function listTaskResources(workspaceId: string, taskId: string): Promise<Resource[]> {
+    const dtos = await request<ResourceDto[]>(`/api/w/${workspaceId}/tasks/${taskId}/resources`);
     return dtos.map(toResource);
 }
 
 export async function linkResource(
+    workspaceId: string,
     taskId: string,
     resourceId: string,
 ): Promise<void> {
-    await request<void>(`/api/tasks/${taskId}/resources/${resourceId}`, {
+    await request<void>(`/api/w/${workspaceId}/tasks/${taskId}/resources/${resourceId}`, {
         method: "PUT",
     });
 }
 
 export async function unlinkResource(
+    workspaceId: string,
     taskId: string,
     resourceId: string,
 ): Promise<void> {
-    await request<void>(`/api/tasks/${taskId}/resources/${resourceId}`, {
+    await request<void>(`/api/w/${workspaceId}/tasks/${taskId}/resources/${resourceId}`, {
         method: "DELETE",
     });
 }
@@ -1132,10 +1187,10 @@ export async function updateUserSettings(
 }
 
 // Comments other members wrote at or after `since`, oldest first.
-export async function listRecentComments(since: Date): Promise<RecentComment[]> {
+export async function listRecentComments(workspaceId: string, since: Date): Promise<RecentComment[]> {
     const params = new URLSearchParams({ since: toSecondsISO(since) });
     const dtos = await request<RecentCommentDto[]>(
-        `/api/comments/recent?${params}`,
+        `/api/w/${workspaceId}/comments/recent?${params}`,
     );
     return dtos.map((dto) => ({
         id: dto.id,
@@ -1321,8 +1376,8 @@ export async function listGitHubRepos(): Promise<GitHubRepo[]> {
 
 // Adds a repository to the resource tree as a read-only folder; its files
 // are fetched in the background.
-export async function addRepository(input: AddRepositoryInput): Promise<Resource> {
-    const dto = await request<ResourceDto>("/api/resources/repositories", {
+export async function addRepository(workspaceId: string, input: AddRepositoryInput): Promise<Resource> {
+    const dto = await request<ResourceDto>(`/api/w/${workspaceId}/resources/repositories`, {
         method: "POST",
         body: JSON.stringify({
             parent_id: input.parentId,
@@ -1350,22 +1405,22 @@ function toRepository(dto: RepositoryDto): Repository {
     };
 }
 
-export async function getRepository(resourceId: string): Promise<Repository> {
-    return toRepository(await request<RepositoryDto>(`/api/resources/${resourceId}/repository`));
+export async function getRepository(workspaceId: string, resourceId: string): Promise<Repository> {
+    return toRepository(await request<RepositoryDto>(`/api/w/${workspaceId}/resources/${resourceId}/repository`));
 }
 
 // Fetches the newest commit now; the returned state is "fetching".
-export async function syncRepository(resourceId: string): Promise<Repository> {
-    const dto = await request<RepositoryDto>(`/api/resources/${resourceId}/repository/sync`, {
+export async function syncRepository(workspaceId: string, resourceId: string): Promise<Repository> {
+    const dto = await request<RepositoryDto>(`/api/w/${workspaceId}/resources/${resourceId}/repository/sync`, {
         method: "POST",
     });
     return toRepository(dto);
 }
 
-export async function listRepoEntries(resourceId: string, path: string): Promise<RepoEntry[]> {
+export async function listRepoEntries(workspaceId: string, resourceId: string, path: string): Promise<RepoEntry[]> {
     const query = new URLSearchParams({ path });
     const dtos = await request<RepoEntryDto[]>(
-        `/api/resources/${resourceId}/repository/entries?${query}`,
+        `/api/w/${workspaceId}/resources/${resourceId}/repository/entries?${query}`,
     );
     return dtos.map((dto) => ({
         name: dto.name,
@@ -1381,6 +1436,7 @@ export async function listRepoEntries(resourceId: string, path: string): Promise
 // The bytes of a repository file. `version` (the commit) makes a new copy a
 // new URL.
 export function repoContentUrl(
+    workspaceId: string,
     resourceId: string,
     path: string,
     version: string,
@@ -1388,11 +1444,11 @@ export function repoContentUrl(
 ): string {
     const query = new URLSearchParams({ path, v: version });
     if (download) query.set("download", "1");
-    return `/api/resources/${resourceId}/repository/content?${query}`;
+    return `/api/w/${workspaceId}/resources/${resourceId}/repository/content?${query}`;
 }
 
-export async function readRepoText(resourceId: string, path: string, version: string): Promise<string> {
-    const response = await fetch(repoContentUrl(resourceId, path, version));
+export async function readRepoText(workspaceId: string, resourceId: string, path: string, version: string): Promise<string> {
+    const response = await fetch(repoContentUrl(workspaceId, resourceId, path, version));
     if (!response.ok) {
         const body: unknown = await response.json().catch(() => null);
         const code =
@@ -1415,15 +1471,15 @@ function toRepositoryClone(dto: RepositoryCloneDto): RepositoryClone {
     return { id: dto.id, path: dto.path, createdAt: new Date(dto.created_at), exists: dto.exists };
 }
 
-export async function listRepositoryClones(resourceId: string): Promise<RepositoryClone[]> {
-    const dtos = await request<RepositoryCloneDto[]>(`/api/resources/${resourceId}/repository/clones`);
+export async function listRepositoryClones(workspaceId: string, resourceId: string): Promise<RepositoryClone[]> {
+    const dtos = await request<RepositoryCloneDto[]>(`/api/w/${workspaceId}/resources/${resourceId}/repository/clones`);
     return dtos.map(toRepositoryClone);
 }
 
 // Clones the repository with git into a new folder `name` inside
 // `parentPath`. Resolves when the clone is done.
-export async function cloneRepository(input: CloneRepositoryInput): Promise<RepositoryClone> {
-    const dto = await request<RepositoryCloneDto>(`/api/resources/${input.resourceId}/repository/clones`, {
+export async function cloneRepository(workspaceId: string, input: CloneRepositoryInput): Promise<RepositoryClone> {
+    const dto = await request<RepositoryCloneDto>(`/api/w/${workspaceId}/resources/${input.resourceId}/repository/clones`, {
         method: "POST",
         body: JSON.stringify({ parent_path: input.parentPath, name: input.name }),
     });
@@ -1431,8 +1487,8 @@ export async function cloneRepository(input: CloneRepositoryInput): Promise<Repo
 }
 
 // Takes a clone off the list; its files stay.
-export async function forgetRepositoryClone(resourceId: string, cloneId: string): Promise<void> {
-    await request<void>(`/api/resources/${resourceId}/repository/clones/${cloneId}`, { method: "DELETE" });
+export async function forgetRepositoryClone(workspaceId: string, resourceId: string, cloneId: string): Promise<void> {
+    await request<void>(`/api/w/${workspaceId}/resources/${resourceId}/repository/clones/${cloneId}`, { method: "DELETE" });
 }
 
 // The subfolders of a folder on this computer; "" is the home folder.
@@ -1459,8 +1515,8 @@ type RepoCommitDto = {
 };
 
 // A page (from 1) of the history of the repository's branch, from GitHub.
-export async function listRepoCommits(resourceId: string, page: number): Promise<RepoCommit[]> {
-    const dtos = await request<RepoCommitDto[]>(`/api/resources/${resourceId}/repository/commits?page=${page}`);
+export async function listRepoCommits(workspaceId: string, resourceId: string, page: number): Promise<RepoCommit[]> {
+    const dtos = await request<RepoCommitDto[]>(`/api/w/${workspaceId}/resources/${resourceId}/repository/commits?page=${page}`);
     return dtos.map((dto) => ({
         sha: dto.sha,
         parents: dto.parents,
@@ -1491,16 +1547,17 @@ function toLabel(dto: LabelDto): Label {
     };
 }
 
-export async function listLabels(projectId: string): Promise<Label[]> {
-    const dtos = await request<LabelDto[]>(`/api/projects/${projectId}/labels`);
+export async function listLabels(workspaceId: string, projectId: string): Promise<Label[]> {
+    const dtos = await request<LabelDto[]>(`/api/w/${workspaceId}/projects/${projectId}/labels`);
     return dtos.map(toLabel);
 }
 
 export async function createLabel(
+    workspaceId: string,
     projectId: string,
     input: CreateLabelInput,
 ): Promise<Label> {
-    const dto = await request<LabelDto>(`/api/projects/${projectId}/labels`, {
+    const dto = await request<LabelDto>(`/api/w/${workspaceId}/projects/${projectId}/labels`, {
         method: "POST",
         body: JSON.stringify(input),
     });
@@ -1508,18 +1565,19 @@ export async function createLabel(
 }
 
 export async function updateLabel(
+    workspaceId: string,
     labelId: string,
     input: UpdateLabelInput,
 ): Promise<Label> {
-    const dto = await request<LabelDto>(`/api/labels/${labelId}`, {
+    const dto = await request<LabelDto>(`/api/w/${workspaceId}/labels/${labelId}`, {
         method: "PATCH",
         body: JSON.stringify(input),
     });
     return toLabel(dto);
 }
 
-export async function deleteLabel(labelId: string): Promise<void> {
-    await request<void>(`/api/labels/${labelId}`, { method: "DELETE" });
+export async function deleteLabel(workspaceId: string, labelId: string): Promise<void> {
+    await request<void>(`/api/w/${workspaceId}/labels/${labelId}`, { method: "DELETE" });
 }
 
 // --- AI assistant ---

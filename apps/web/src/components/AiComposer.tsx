@@ -20,6 +20,7 @@ import { PlanPickerDialog } from "./PlanPickerDialog";
 import { RepoFilePickerDialog } from "./RepoFilePickerDialog";
 import { ResourcePickerDialog } from "./ResourcePickerDialog";
 import { TaskPickerDialog } from "./TaskPickerDialog";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 const maxAttachments = 20;
 const mentionPattern = /(?:^|\s)@(\S*)$/;
@@ -51,6 +52,7 @@ export function AiComposer({
     error,
     draft = null,
 }: AiComposerProps) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const textRef = useRef<HTMLTextAreaElement>(null);
     const [text, setText] = useState("");
@@ -154,7 +156,7 @@ export function AiComposer({
                     <p role="status" className="text-body-xs text-fg-muted">
                         {t("assistant.busy")}{" "}
                         <Link
-                            to={`/assistant/${busyChatId}`}
+                            to={`/w/${ws}/assistant/${busyChatId}`}
                             className="underline hover:text-fg"
                         >
                             {t("assistant.busy.link")}

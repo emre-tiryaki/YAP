@@ -33,7 +33,7 @@ describe("CommentComposer", () => {
         await user.type(box, "  hi there ");
         await user.click(submit());
         await waitFor(() => expect(box).toHaveValue(""));
-        expect(calls[0].url).toBe("/api/tasks/t1/comments");
+        expect(calls[0].url).toBe("/api/w/ws1/tasks/t1/comments");
         expect(jsonBody(calls[0])).toEqual({ body: "hi there" });
     });
 
@@ -82,7 +82,7 @@ describe("QuickAddTask", () => {
         expect(input).toHaveValue("");
         expect(input).toHaveFocus();
         await waitFor(() => expect(calls[0]).toBeDefined());
-        expect(calls[0].url).toBe("/api/projects/p1/tasks");
+        expect(calls[0].url).toBe("/api/w/ws1/projects/p1/tasks");
         expect(jsonBody(calls[0])).toMatchObject({ title: "Write tests", plan_id: "pl1", status_id: "s1" });
     });
 
@@ -116,7 +116,7 @@ describe("CreateProjectForm", () => {
         await user.type(screen.getByLabelText(en["workspace.projects.create.name"]), "Alpha");
         await user.click(screen.getByRole("button", { name: en["workspace.projects.create.submit"] }));
         await waitFor(() => expect(onDone).toHaveBeenCalledOnce());
-        expect(calls[0].url).toBe("/api/projects");
+        expect(calls[0].url).toBe("/api/w/ws1/projects");
         expect(jsonBody(calls[0])).toMatchObject({ name: "Alpha", description: "", icon: "" });
     });
 

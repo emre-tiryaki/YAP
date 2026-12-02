@@ -17,8 +17,10 @@ import { FilterMenu } from "../components/FilterMenu";
 import { useLabels } from "../hooks/useLabels";
 import { filterTasks, hasActiveFilters } from "../util/taskFilter";
 import { filtersFromParams, paramsWithFilters } from "../util/taskFilterParams";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 export default function UpcomingTasksPage() {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const projects = useProjects();
     const tasks = useUpcomingTasks();
@@ -44,8 +46,8 @@ export default function UpcomingTasksPage() {
     const shown = filterTasks(inProject, filters);
 
     const breadcrumb: BreadcrumbItem[] = [
-        { label: t("sidebar.home"), to: "/home" },
-        { label: t("workspace.tasks.title"), to: "/tasks" },
+        { label: t("sidebar.home"), to: `/w/${ws}/home` },
+        { label: t("workspace.tasks.title"), to: `/w/${ws}/tasks` },
     ];
 
     return (

@@ -51,7 +51,7 @@ describe("due windows", () => {
 
 describe("taskNotifications", () => {
     const now = new Date(2026, 5, 15, 9);
-    const run = (tasks: Task[], s = settings) => taskNotifications(tasks, s, now, t, "en");
+    const run = (tasks: Task[], s = settings) => taskNotifications("ws1", tasks, s, now, t, "en");
 
     it("notifies due-soon tasks with an id that includes the day and reminder", () => {
         const [n] = run([task({ id: "a", title: "Ship", dueDate: new Date(2026, 5, 15) })]);
@@ -60,7 +60,7 @@ describe("taskNotifications", () => {
             kind: "dueSoon",
             title: "Ship",
             body: "notifications.dueToday · Project",
-            href: "/projects/p1/plans/pl1?task=a",
+            href: "/w/ws1/projects/p1/plans/pl1?task=a",
         });
     });
     it("says tomorrow for the next day", () => {
@@ -86,12 +86,12 @@ describe("taskNotifications", () => {
             id: "overdue:2026-06-15",
             kind: "overdue",
             body: "A, B, C, …",
-            href: "/home",
+            href: "/w/ws1/home",
         });
     });
     it("links a single overdue task directly", () => {
         const [n] = run([task({ id: "a", dueDate: new Date(2026, 5, 1) })]);
-        expect(n.href).toBe("/projects/p1/plans/pl1?task=a");
+        expect(n.href).toBe("/w/ws1/projects/p1/plans/pl1?task=a");
         expect(n.body).toBe("Task");
     });
     it("respects the settings", () => {
@@ -117,16 +117,16 @@ describe("commentNotification", () => {
         createdAt: new Date(),
     };
     it("collapses whitespace and links the task", () => {
-        const n = commentNotification(comment, t);
+        const n = commentNotification("ws1", comment, t);
         expect(n.id).toBe("comment:c1");
         expect(n.body).toBe("hello world");
-        expect(n.href).toBe(taskHref({ projectId: "p1", planId: "pl1", id: "t1" }));
+        expect(n.href).toBe(taskHref("ws1", { projectId: "p1", planId: "pl1", id: "t1" }));
     });
     it("links the parent task for a subtask comment", () => {
-        expect(commentNotification({ ...comment, parentId: "top" }, t).href).toContain("task=top");
+        expect(commentNotification("ws1", { ...comment, parentId: "top" }, t).href).toContain("task=top");
     });
     it("truncates long bodies", () => {
-        const n = commentNotification({ ...comment, body: "x".repeat(200) }, t);
+        const n = commentNotification("ws1", { ...comment, body: "x".repeat(200) }, t);
         expect(n.body).toBe(`${"x".repeat(140)}…`);
     });
 });

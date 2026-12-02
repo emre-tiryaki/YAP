@@ -1,4 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from "react-router"
+import WorkspaceRedirect from "./pages/WorkspaceRedirect";
+import { useWorkspaceId } from "./hooks/useWorkspaceId";
+import { writeLastWorkspace } from "./util/lastWorkspace";
 import WorkspaceHomePage from "./pages/WorkspaceHomePage"
 import NotFoundPage from "./pages/NotFoundPage";
 import ProjectDetailPage from "./pages/ProjectDetailPage";
@@ -26,6 +29,8 @@ import { useTheme } from "./hooks/useTheme";
 function AppLayout() {
     const { pathname } = useLocation();
     const settingsSection = useSettingsDialog();
+    const workspaceId = useWorkspaceId();
+    useEffect(() => writeLastWorkspace(workspaceId), [workspaceId]);
     return (
         <div className="app-canvas flex h-screen gap-2 p-2">
             <Sidebar />
@@ -57,19 +62,23 @@ function App() {
   return (
       <BrowserRouter>
           <Routes>
-              <Route path="/" element={<Navigate to={"/home"} replace />} />
-              <Route element={<AppLayout />}>
-                  <Route path="/home" element={<WorkspaceHomePage />} />
-                  <Route path="/projects" element={<ProjectsPage />} />
-                  <Route path="/tasks" element={<UpcomingTasksPage />} />
-                  <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
-                  <Route path="/projects/:projectId/plans/:planId" element={<PlanDetailPage />} />
-                  <Route path="/projects/:projectId/plans/:planId/tasks/:taskId" element={<TaskPage />} />
-                  <Route path="/assistant" element={<AssistantPage />} />
-                  <Route path="/assistant/:chatId" element={<AssistantPage />} />
-                  <Route path="/resources" element={<ResourcesPage />} />
-                  <Route path="/resources/trash" element={<ResourcesPage view="trash" />} />
-                  <Route path="/resources/:resourceId" element={<ResourcesPage />} />
+              <Route path="/" element={<WorkspaceRedirect />} />
+              {["/home", "/projects/*", "/tasks", "/assistant/*", "/resources/*"].map((path) => (
+                  <Route key={path} path={path} element={<WorkspaceRedirect />} />
+              ))}
+              <Route path="/w/:workspaceId" element={<AppLayout />}>
+                  <Route index element={<Navigate to="home" replace />} />
+                  <Route path="home" element={<WorkspaceHomePage />} />
+                  <Route path="projects" element={<ProjectsPage />} />
+                  <Route path="tasks" element={<UpcomingTasksPage />} />
+                  <Route path="projects/:projectId" element={<ProjectDetailPage />} />
+                  <Route path="projects/:projectId/plans/:planId" element={<PlanDetailPage />} />
+                  <Route path="projects/:projectId/plans/:planId/tasks/:taskId" element={<TaskPage />} />
+                  <Route path="assistant" element={<AssistantPage />} />
+                  <Route path="assistant/:chatId" element={<AssistantPage />} />
+                  <Route path="resources" element={<ResourcesPage />} />
+                  <Route path="resources/trash" element={<ResourcesPage view="trash" />} />
+                  <Route path="resources/:resourceId" element={<ResourcesPage />} />
               </Route>
               <Route path="*" element={<NotFoundPage />} />
           </Routes>

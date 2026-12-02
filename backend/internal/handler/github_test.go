@@ -54,7 +54,7 @@ func TestRepositoryEndpoints(t *testing.T) {
 
 func TestCloneNeedsJSON(t *testing.T) {
 	e := newTestEnv(t)
-	req := httptest.NewRequest(http.MethodPost, "/api/resources/x/repository/clones", strings.NewReader(`{"parent_path":"/tmp","name":"x"}`))
+	req := httptest.NewRequest(http.MethodPost, e.ws("/api/resources/x/repository/clones"), strings.NewReader(`{"parent_path":"/tmp","name":"x"}`))
 	req.Header.Set("Content-Type", "text/plain")
 	rec := httptest.NewRecorder()
 	e.mux.ServeHTTP(rec, req)

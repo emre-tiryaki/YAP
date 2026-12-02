@@ -16,6 +16,7 @@ import { InlineError } from "./InlineError";
 import { SelectInput } from "./SelectInput";
 import { Skeleton } from "./Skeleton";
 import { TaskPickerDialog } from "./TaskPickerDialog";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 const groups: readonly RelationView[] = [
     "blocking",
@@ -133,6 +134,7 @@ function RelationRow({
     taskId: string;
     relation: TaskRelation;
 }) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const remove = useRemoveRelation(taskId);
     const key = taskKey(useProjectIdentifier(relation.projectId), relation.number);
@@ -147,7 +149,7 @@ function RelationRow({
             />
             {key && <span className="shrink-0 text-caption text-fg-subtle">{key}</span>}
             <Link
-                to={`/projects/${relation.projectId}/plans/${relation.planId}?task=${relation.taskId}`}
+                to={`/w/${ws}/projects/${relation.projectId}/plans/${relation.planId}?task=${relation.taskId}`}
                 className={`min-w-0 flex-1 truncate hover:underline ${
                     isDone ? "text-fg-subtle line-through" : "text-fg"
                 }`}

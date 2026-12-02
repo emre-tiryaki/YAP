@@ -75,8 +75,8 @@ describe("AiMessage", () => {
             />,
         );
         expect(screen.getByText("Look at this")).toBeInTheDocument();
-        expect(screen.getByRole("link", { name: /Fix bug/ })).toHaveAttribute("href", "/projects/p1/plans/pl1/tasks/t1");
-        expect(screen.getByRole("link", { name: /Proj/ })).toHaveAttribute("href", "/projects/p9");
+        expect(screen.getByRole("link", { name: /Fix bug/ })).toHaveAttribute("href", "/w/ws1/projects/p1/plans/pl1/tasks/t1");
+        expect(screen.getByRole("link", { name: /Proj/ })).toHaveAttribute("href", "/w/ws1/projects/p9");
     });
 
     it("does not link an attachment whose target is gone", () => {
@@ -160,7 +160,7 @@ describe("AiChatList", () => {
         mockFetch({ body: [chatDto("c1", "Plan sprint", now, true), chatDto("c2", "Old talk", old)] });
         renderWithProviders(<AiChatList activeChatId="c1" />);
         const first = await screen.findByRole("link", { name: /Plan sprint/ });
-        expect(first).toHaveAttribute("href", "/assistant/c1");
+        expect(first).toHaveAttribute("href", "/w/ws1/assistant/c1");
         expect(first).toHaveAttribute("aria-current", "page");
         expect(within(first).getByLabelText(en["assistant.chat.generating"])).toBeInTheDocument();
         expect(screen.getByRole("link", { name: "Old talk" })).not.toHaveAttribute("aria-current");

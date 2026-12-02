@@ -8,16 +8,16 @@ import (
 )
 
 type SearchHandler struct {
-	session model.Session
+	session SessionFunc
 	svc     *service.SearchService
 }
 
-func NewSearchHandler(session model.Session, svc *service.SearchService) *SearchHandler {
+func NewSearchHandler(session SessionFunc, svc *service.SearchService) *SearchHandler {
 	return &SearchHandler{session: session, svc: svc}
 }
 
 func (h *SearchHandler) Register(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/search", h.search)
+	mux.HandleFunc("GET /api/w/{ws}/search", h.search)
 }
 
 type searchProjectResponse struct {
@@ -93,7 +93,12 @@ func toSearchResponse(res model.SearchResults) searchResponse {
 }
 
 func (h *SearchHandler) search(w http.ResponseWriter, r *http.Request) {
-	res, err := h.svc.Search(r.Context(), h.session, r.URL.Query().Get("q"))
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	res, err := h.svc.Search(r.Context(), sess, r.URL.Query().Get("q"))
 	if err != nil {
 		writeError(w, r, err)
 		return

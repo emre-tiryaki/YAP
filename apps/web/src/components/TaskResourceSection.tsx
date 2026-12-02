@@ -7,9 +7,11 @@ import { useTranslate } from "../hooks/useTranslate";
 import { indexResources, pathTo } from "../util/resources";
 import { ResourceIcon } from "./ResourceIcon";
 import { ResourcePickerDialog } from "./ResourcePickerDialog";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 // The "Resources" part of the task detail: linked files and folders.
 export function TaskResourceSection({ taskId }: { taskId: string }) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const linked = useTaskResources(taskId);
     const all = useResources();
@@ -41,7 +43,7 @@ export function TaskResourceSection({ taskId }: { taskId: string }) {
                             <li key={r.id} className="group flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-layer-2-hover">
                                 <ResourceIcon resource={r} />
                                 <Link
-                                    to={`/resources/${r.id}`}
+                                    to={`/w/${ws}/resources/${r.id}`}
                                     className={`min-w-0 truncate hover:underline ${r.trashedAt ? "text-fg-placeholder line-through" : "text-fg"}`}
                                 >
                                     {r.name}

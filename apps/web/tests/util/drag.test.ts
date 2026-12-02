@@ -24,10 +24,10 @@ function drag(transfer = new FakeTransfer()) {
 }
 
 describe("pin drag", () => {
-    const pin = resourcePin(makeResource({ id: "r1", name: "a.txt" }));
+    const pin = resourcePin("ws1", makeResource({ id: "r1", name: "a.txt" }));
 
     it("builds a resource pin", () => {
-        expect(pin).toEqual({ kind: "resource", id: "r1", label: "a.txt", href: "/resources/r1" });
+        expect(pin).toEqual({ kind: "resource", id: "r1", label: "a.txt", href: "/w/ws1/resources/r1" });
     });
     it("round-trips and sets a copy effect", () => {
         const { event, transfer } = drag();

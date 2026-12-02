@@ -107,7 +107,8 @@ func newRepoHandlerEnv(t *testing.T, git *repofetch.Git, api *repoAPI) repoEnv {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	session, err := service.NewSessionService(db, repository.NewSessionRepository()).Bootstrap(ctx, "tester")
+	sessionSvc := service.NewSessionService(db, repository.NewSessionRepository())
+	session, err := sessionSvc.Bootstrap(ctx, "tester")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,9 +122,10 @@ func newRepoHandlerEnv(t *testing.T, git *repofetch.Git, api *repoAPI) repoEnv {
 	svc := service.NewRepositoryService(db, repository.NewRepoRepository(), resources, gh,
 		repository.NewSettingsRepository(), store, fetcher)
 	t.Cleanup(svc.Wait)
+	sessions := LocalSessions(session.UserID, sessionSvc)
 	mux := http.NewServeMux()
-	NewRepositoryHandler(session, svc).Register(mux)
-	NewResourceHandler(session, resources).Register(mux)
+	NewRepositoryHandler(sessions, svc).Register(mux)
+	NewResourceHandler(sessions, resources).Register(mux)
 	return repoEnv{mux: mux, svc: svc, api: api, test: testEnv{mux: mux, session: session}}
 }
 

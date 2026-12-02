@@ -110,6 +110,7 @@ func TestSessionPersonalSession(t *testing.T) {
 	}
 	want := model.Session{
 		UserID:        user.ID,
+		WorkspaceKind: model.KindPersonal,
 		DisplayName:   "Ada",
 		WorkspaceID:   s.WorkspaceID,
 		WorkspaceName: "Personal",

@@ -22,6 +22,7 @@ import { Menu } from "./Menu";
 import { MenuItem } from "./MenuItem";
 import { MenuSeparator } from "./MenuSeparator";
 import { Tooltip } from "./Tooltip";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 type TaskPeekHeaderProps = {
     task: PlanTask;
@@ -46,10 +47,11 @@ export function TaskPeekHeader({
     onClose,
     onDelete,
 }: TaskPeekHeaderProps) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const setDone = useSetTaskDone(projectId, planId);
     const isDone = task.completedAt !== null;
-    const fullPage = `/projects/${projectId}/plans/${planId}/tasks/${task.id}`;
+    const fullPage = `/w/${ws}/projects/${projectId}/plans/${planId}/tasks/${task.id}`;
 
     function copyLink() {
         const url = `${window.location.origin}/projects/${projectId}/plans/${planId}?task=${task.id}`;

@@ -6,27 +6,30 @@ import {
     removeTaskRelation,
 } from "../api/client";
 import type { RelationKind, RelationView } from "../types/taskActivity";
+import { useWorkspaceId } from "./useWorkspaceId";
 
-function activityKey(taskId: string) {
-    return ["tasks", taskId, "activity"];
+function activityKey(ws: string, taskId: string) {
+    return ["w", ws, "tasks", taskId, "activity"];
 }
 
-function relationsKey(taskId: string) {
-    return ["tasks", taskId, "relations"];
+function relationsKey(ws: string, taskId: string) {
+    return ["w", ws, "tasks", taskId, "relations"];
 }
 
 export function useTaskActivity(taskId: string) {
+    const ws = useWorkspaceId();
     return useQuery({
-        queryKey: activityKey(taskId),
-        queryFn: () => listTaskActivity(taskId),
+        queryKey: activityKey(ws, taskId),
+        queryFn: () => listTaskActivity(ws, taskId),
         enabled: taskId !== "",
     });
 }
 
 export function useTaskRelations(taskId: string) {
+    const ws = useWorkspaceId();
     return useQuery({
-        queryKey: relationsKey(taskId),
-        queryFn: () => listTaskRelations(taskId),
+        queryKey: relationsKey(ws, taskId),
+        queryFn: () => listTaskRelations(ws, taskId),
         enabled: taskId !== "",
     });
 }
@@ -55,15 +58,17 @@ function stored(
 // Both tasks show the relation (and the blocked marker on the boards), and
 // both log it, so every task query is refreshed.
 function useInvalidateTasks() {
+    const ws = useWorkspaceId();
     const queryClient = useQueryClient();
     return () =>
         Promise.all([
-            queryClient.invalidateQueries({ queryKey: ["tasks"] }),
-            queryClient.invalidateQueries({ queryKey: ["projects"] }),
+            queryClient.invalidateQueries({ queryKey: ["w", ws, "tasks"] }),
+            queryClient.invalidateQueries({ queryKey: ["w", ws, "projects"] }),
         ]);
 }
 
 export function useAddRelation(taskId: string) {
+    const ws = useWorkspaceId();
     const invalidate = useInvalidateTasks();
 
     return useMutation({
@@ -75,17 +80,18 @@ export function useAddRelation(taskId: string) {
             view: RelationView;
         }) => {
             const { first, second, kind } = stored(taskId, relatedId, view);
-            return addTaskRelation(first, second, kind);
+            return addTaskRelation(ws, first, second, kind);
         },
         onSettled: invalidate,
     });
 }
 
 export function useRemoveRelation(taskId: string) {
+    const ws = useWorkspaceId();
     const invalidate = useInvalidateTasks();
 
     return useMutation({
-        mutationFn: (relatedId: string) => removeTaskRelation(taskId, relatedId),
+        mutationFn: (relatedId: string) => removeTaskRelation(ws, taskId, relatedId),
         onSettled: invalidate,
     });
 }

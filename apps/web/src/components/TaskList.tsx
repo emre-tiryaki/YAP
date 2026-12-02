@@ -12,6 +12,7 @@ import { ViewAllLink } from "./ViewAllLink";
 import { FiCheckSquare } from "react-icons/fi";
 import { Button } from "./Button";
 import { EmptyState } from "./EmptyState";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 type TaskListProps = {
     tasks: Task[];
@@ -58,6 +59,7 @@ export function TaskList({
     hideHeader = false,
     compact = false,
 }: TaskListProps) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const format = useDateFormat();
     const shown = limit === undefined ? tasks : tasks.slice(0, limit);
@@ -95,7 +97,7 @@ export function TaskList({
             {!hideHeader && (
                 <SectionHeader
                     title={t("workspace.tasks.title")}
-                    href="/tasks"
+                    href={`/w/${ws}/tasks`}
                     onCreate={onCreate}
                 />
             )}
@@ -212,7 +214,7 @@ export function TaskList({
             )}
 
             {shown.length < tasks.length && (
-                <ViewAllLink href="/tasks" total={tasks.length} />
+                <ViewAllLink href={`/w/${ws}/tasks`} total={tasks.length} />
             )}
 
             {openTask && (

@@ -7,15 +7,17 @@ import {
     updateComment,
 } from "../api/client";
 import { readCommentsSince, writeCommentsSince } from "../util/notifications";
+import { useWorkspaceId } from "./useWorkspaceId";
 
-function commentsKey(taskId: string) {
-    return ["tasks", taskId, "comments"];
+function commentsKey(ws: string, taskId: string) {
+    return ["w", ws, "tasks", taskId, "comments"];
 }
 
 export function useComments(taskId: string) {
+    const ws = useWorkspaceId();
     return useQuery({
-        queryKey: commentsKey(taskId),
-        queryFn: () => listComments(taskId),
+        queryKey: commentsKey(ws, taskId),
+        queryFn: () => listComments(ws, taskId),
         enabled: taskId !== "",
     });
 }
@@ -23,15 +25,16 @@ export function useComments(taskId: string) {
 // Comments other members wrote since the comment notifications were turned
 // on (or since the last one seen), polled while `enabled`.
 export function useRecentComments(enabled: boolean, refetchIntervalMs: number) {
+    const ws = useWorkspaceId();
     return useQuery({
-        queryKey: ["comments", "recent"],
+        queryKey: ["w", ws, "comments", "recent"],
         queryFn: () => {
             let since = readCommentsSince();
             if (!since) {
                 since = new Date();
                 writeCommentsSince(since);
             }
-            return listRecentComments(since);
+            return listRecentComments(ws, since);
         },
         enabled,
         refetchInterval: refetchIntervalMs,
@@ -41,18 +44,20 @@ export function useRecentComments(enabled: boolean, refetchIntervalMs: number) {
 // The board cards show a comment count, so plan task lists (nested under
 // "projects") are refreshed along with the task's comments.
 function useInvalidateComments(taskId: string) {
+    const ws = useWorkspaceId();
     const queryClient = useQueryClient();
     return () =>
         Promise.all([
-            queryClient.invalidateQueries({ queryKey: commentsKey(taskId) }),
-            queryClient.invalidateQueries({ queryKey: ["projects"] }),
+            queryClient.invalidateQueries({ queryKey: commentsKey(ws, taskId) }),
+            queryClient.invalidateQueries({ queryKey: ["w", ws, "projects"] }),
         ]);
 }
 
 export function useCreateComment(taskId: string) {
+    const ws = useWorkspaceId();
     const invalidate = useInvalidateComments(taskId);
     return useMutation({
-        mutationFn: (body: string) => createComment(taskId, body),
+        mutationFn: (body: string) => createComment(ws, taskId, body),
         onSuccess: invalidate,
     });
 }
@@ -63,18 +68,20 @@ type UpdateCommentVariables = {
 };
 
 export function useUpdateComment(taskId: string) {
+    const ws = useWorkspaceId();
     const invalidate = useInvalidateComments(taskId);
     return useMutation({
         mutationFn: ({ commentId, body }: UpdateCommentVariables) =>
-            updateComment(commentId, body),
+            updateComment(ws, commentId, body),
         onSuccess: invalidate,
     });
 }
 
 export function useDeleteComment(taskId: string) {
+    const ws = useWorkspaceId();
     const invalidate = useInvalidateComments(taskId);
     return useMutation({
-        mutationFn: deleteComment,
+        mutationFn: (arg: Parameters<typeof deleteComment>[1]) => deleteComment(ws, arg),
         onSuccess: invalidate,
     });
 }

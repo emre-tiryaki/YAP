@@ -24,6 +24,7 @@ import { MenuSeparator } from "./MenuSeparator";
 import { ProjectDialogs } from "./ProjectDialogs";
 import { SidebarNavItem } from "./SidebarNavItem";
 import { Tooltip } from "./Tooltip";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 type SidebarProjectItemProps = {
     project: Project;
@@ -38,10 +39,11 @@ export function SidebarProjectItem({
     expanded,
     collapsed,
 }: SidebarProjectItemProps) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const navigate = useNavigate();
     const [action, setAction] = useState<CardAction | null>(null);
-    const href = `/projects/${project.id}`;
+    const href = `/w/${ws}/projects/${project.id}`;
     const active = pathname === href || pathname.startsWith(`${href}/`);
     const pin: Pin = {
         kind: "project",
@@ -167,7 +169,7 @@ export function SidebarProjectItem({
                 action={action}
                 onClose={() => setAction(null)}
                 onDeleted={() => {
-                    if (active) void navigate("/home", { replace: true });
+                    if (active) void navigate(`/w/${ws}/home`, { replace: true });
                 }}
             />
         </li>
@@ -183,9 +185,10 @@ function SidebarProjectPlans({
     projectId: string;
     pathname: string;
 }) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const plans = useProjectPlans(projectId);
-    const overview = `/projects/${projectId}`;
+    const overview = `/w/${ws}/projects/${projectId}`;
 
     return (
         <ul className="mt-0.5 flex flex-col gap-0.5">

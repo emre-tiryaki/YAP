@@ -7,12 +7,14 @@ import type { Plan } from "../types/plan";
 import { cardAccent as accent, initials } from "../util/accent";
 import { CardMenu } from "./CardMenu";
 import { PlanDialogs } from "./PlanDialogs";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 type PlanCardProps = {
     plan: Plan;
 };
 
 export function PlanCard({ plan }: PlanCardProps) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const [action, setAction] = useState<CardAction | null>(null);
     const progress =
@@ -24,7 +26,7 @@ export function PlanCard({ plan }: PlanCardProps) {
     return (
         <div className="relative h-full">
             <Link
-                to={`/projects/${plan.projectId}/plans/${plan.id}`}
+                to={`/w/${ws}/projects/${plan.projectId}/plans/${plan.id}`}
                 className={`flex h-full flex-col rounded-xl border border-gray-200 bg-white p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-accent ${accent.hoverBorder}`}
             >
                 <div className="flex items-start gap-3 pr-8">

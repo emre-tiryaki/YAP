@@ -62,15 +62,57 @@ func (*SessionRepository) InsertMembership(ctx context.Context, q database.DBTX,
 func (*SessionRepository) PersonalSession(ctx context.Context, q database.DBTX, u model.User) (model.Session, error) {
 	s := model.Session{UserID: u.ID, DisplayName: u.DisplayName}
 	err := q.QueryRowContext(ctx,
-		`SELECT w.id, w.name, m.id
+		`SELECT w.id, w.name, w.kind, m.id
 		 FROM workspaces w
 		 JOIN memberships m ON m.workspace_id = w.id AND m.user_id = ? AND m.left_at IS NULL
 		 WHERE w.kind = ? AND w.deleted_at IS NULL
 		 LIMIT 1`,
 		u.ID, model.KindPersonal,
-	).Scan(&s.WorkspaceID, &s.WorkspaceName, &s.MembershipID)
+	).Scan(&s.WorkspaceID, &s.WorkspaceName, &s.WorkspaceKind, &s.MembershipID)
 	if err != nil {
 		return model.Session{}, fmt.Errorf("personal session: %w", err)
 	}
 	return s, nil
+}
+
+// SessionForWorkspace returns the user's session in a live workspace; sql.ErrNoRows
+// when the workspace is unknown or deleted, or the user has no live membership.
+func (*SessionRepository) SessionForWorkspace(ctx context.Context, q database.DBTX, userID, workspaceID string) (model.Session, error) {
+	s := model.Session{UserID: userID}
+	err := q.QueryRowContext(ctx,
+		`SELECT u.display_name, w.id, w.name, w.kind, m.id
+		 FROM workspaces w
+		 JOIN memberships m ON m.workspace_id = w.id AND m.user_id = ? AND m.left_at IS NULL
+		 JOIN users u ON u.id = m.user_id
+		 WHERE w.id = ? AND w.deleted_at IS NULL`,
+		userID, workspaceID,
+	).Scan(&s.DisplayName, &s.WorkspaceID, &s.WorkspaceName, &s.WorkspaceKind, &s.MembershipID)
+	if err != nil {
+		return model.Session{}, fmt.Errorf("session for workspace: %w", err)
+	}
+	return s, nil
+}
+
+func (*SessionRepository) UserWorkspaces(ctx context.Context, q database.DBTX, userID string) ([]model.WorkspaceInfo, error) {
+	rows, err := q.QueryContext(ctx,
+		`SELECT w.id, w.name, w.kind, m.id
+		 FROM workspaces w
+		 JOIN memberships m ON m.workspace_id = w.id AND m.user_id = ? AND m.left_at IS NULL
+		 WHERE w.deleted_at IS NULL
+		 ORDER BY w.created_at, w.id`,
+		userID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("user workspaces: %w", err)
+	}
+	defer rows.Close()
+	out := []model.WorkspaceInfo{}
+	for rows.Next() {
+		var w model.WorkspaceInfo
+		if err := rows.Scan(&w.ID, &w.Name, &w.Kind, &w.MembershipID); err != nil {
+			return nil, fmt.Errorf("scan workspace: %w", err)
+		}
+		out = append(out, w)
+	}
+	return out, rows.Err()
 }

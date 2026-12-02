@@ -27,6 +27,7 @@ import { TaskRelations } from "./TaskRelations";
 import { TaskPropertyRow } from "./TaskPropertyRow";
 import { TaskResourceSection } from "./TaskResourceSection";
 import { TaskSection } from "./TaskSection";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 // The editor pulls in TipTap, so it loads only once a task opens.
 const MarkdownEditor = lazy(() =>
@@ -47,6 +48,7 @@ type TaskBodyProps = {
 // The content of a task, shared by the peek and the full page. Fields are
 // saved as soon as they are left or changed.
 export function TaskBody({ projectId, planId, task, statuses, full }: TaskBodyProps) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const project = useProject(projectId);
     const plan = usePlan(projectId, planId);
@@ -109,14 +111,14 @@ export function TaskBody({ projectId, planId, task, statuses, full }: TaskBodyPr
         <div className="flex min-w-0 flex-col gap-4">
             <p className="flex items-center gap-1 text-caption text-fg-subtle">
                 <Link
-                    to={`/projects/${projectId}`}
+                    to={`/w/${ws}/projects/${projectId}`}
                     className="truncate hover:text-fg"
                 >
                     {project.data?.name}
                 </Link>
                 <span aria-hidden>▸</span>
                 <Link
-                    to={`/projects/${projectId}/plans/${planId}`}
+                    to={`/w/${ws}/projects/${projectId}/plans/${planId}`}
                     className="truncate hover:text-fg"
                 >
                     {plan.data?.name}

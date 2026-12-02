@@ -45,7 +45,8 @@ func main() {
 	taskRepo := repository.NewTaskRepository()
 	commentRepo := repository.NewCommentRepository()
 
-	session, err := service.NewSessionService(db, sessionRepo).Bootstrap(ctx, cfg.DisplayName)
+	sessionSvc := service.NewSessionService(db, sessionRepo)
+	session, err := sessionSvc.Bootstrap(ctx, cfg.DisplayName)
 	if err != nil {
 		log.Fatalf("Session error: %v", err)
 	}
@@ -88,20 +89,22 @@ func main() {
 	accountSvc := service.NewAccountService(db, repository.NewAccountRepository(), resourceRepo,
 		repository.NewWorkspaceRepository(), settingsRepo, store, cfg.DisplayName).WithAI(aiRepo, aiKeys, aiChatSvc)
 
+	sessions := handler.LocalSessions(session.UserID, sessionSvc)
 	mux := http.NewServeMux()
+	handler.NewWorkspaceListHandler(session.UserID, sessionSvc).Register(mux)
 	mux.HandleFunc("/hello-world", handler.HelloWorld)
-	handler.NewWorkspaceHandler(session, workspaceSvc).Register(mux)
-	handler.NewProjectHandler(session, projectSvc).Register(mux)
-	handler.NewTaskHandler(session, taskSvc).Register(mux)
-	handler.NewCommentHandler(session, commentSvc).Register(mux)
-	handler.NewLabelHandler(session, labelSvc).Register(mux)
-	handler.NewResourceHandler(session, resourceSvc).Register(mux)
-	handler.NewRepositoryHandler(session, repositorySvc).Register(mux)
+	handler.NewWorkspaceHandler(sessions, workspaceSvc).Register(mux)
+	handler.NewProjectHandler(sessions, projectSvc).Register(mux)
+	handler.NewTaskHandler(sessions, taskSvc).Register(mux)
+	handler.NewCommentHandler(sessions, commentSvc).Register(mux)
+	handler.NewLabelHandler(sessions, labelSvc).Register(mux)
+	handler.NewResourceHandler(sessions, resourceSvc).Register(mux)
+	handler.NewRepositoryHandler(sessions, repositorySvc).Register(mux)
 	handler.NewGitHubHandler(session, githubSvc).Register(mux)
 	handler.NewSettingsHandler(session, settingsSvc).Register(mux)
 	handler.NewAIHandler(session, aiChatSvc, aiConnSvc).Register(mux)
 	handler.NewAccountHandler(session, accountSvc).Register(mux)
-	handler.NewSearchHandler(session, service.NewSearchService(db, repository.NewSearchRepository())).Register(mux)
+	handler.NewSearchHandler(sessions, service.NewSearchService(db, repository.NewSearchRepository())).Register(mux)
 
 	mux.Handle("/", webui.Handler())
 

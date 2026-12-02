@@ -36,6 +36,7 @@ import { ResourceActivity } from "./ResourceActivity";
 import { ResourceIcon } from "./ResourceIcon";
 import { ResourceMenu, type ResourceMenuItem } from "./ResourceMenu";
 import { Tabs } from "./Tabs";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 type Tab = "content" | "activity" | "tasks";
 
@@ -312,6 +313,7 @@ type BrowserProps = {
 };
 
 function Browser({ resource, commit, dir, file, onOpenDir, onOpenFile }: BrowserProps) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const entries = useRepoEntries(resource.id, dir, commit);
     const segments = dir ? dir.split("/") : [];
@@ -341,7 +343,7 @@ function Browser({ resource, commit, dir, file, onOpenDir, onOpenFile }: Browser
                         <span className="px-1 font-medium text-gray-900">{opened.name}</span>
                         <span className="text-xs text-gray-400">{formatSize(opened.size)}</span>
                         <a
-                            href={repoContentUrl(resource.id, opened.path, commit, true)}
+                            href={repoContentUrl(ws, resource.id, opened.path, commit, true)}
                             aria-label={t("resources.download")}
                             title={t("resources.download")}
                             className="ml-1 rounded p-1 text-gray-500 hover:bg-gray-100"

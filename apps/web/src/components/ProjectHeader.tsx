@@ -7,6 +7,7 @@ import { ExpandableText } from "./ExpandableText";
 import { ProjectDialogs } from "./ProjectDialogs";
 import { ProjectIconButton } from "./ProjectIconButton";
 import { Skeleton } from "./Skeleton";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 type ProjectHeaderProps = {
     project: Project;
@@ -19,6 +20,7 @@ export function ProjectHeader({
     planCount,
     onDeleted,
 }: ProjectHeaderProps) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const [action, setAction] = useState<CardAction | null>(null);
 
@@ -37,7 +39,7 @@ export function ProjectHeader({
                         kind: "project",
                         id: project.id,
                         label: project.name,
-                        href: `/projects/${project.id}`,
+                        href: `/w/${ws}/projects/${project.id}`,
                     }}
                 />
             </div>

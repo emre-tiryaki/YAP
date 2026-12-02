@@ -13,6 +13,7 @@ import { useTranslate } from "../hooks/useTranslate";
 import type { BreadcrumbItem } from "../types/breadcrumb";
 import type { Project } from "../types/project";
 import { PropertySelect } from "../components/PropertySelect";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 type ProjectView = "list" | "cards";
 type ProjectFilter = "all" | "withTasks" | "empty";
@@ -57,6 +58,7 @@ function compare(sort: ProjectSort) {
 }
 
 export default function ProjectsPage() {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const projects = useProjects();
     const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -88,8 +90,8 @@ export default function ProjectsPage() {
     const isFiltered = needle !== "" || filter !== "all";
 
     const breadcrumb: BreadcrumbItem[] = [
-        { label: t("sidebar.home"), to: "/home" },
-        { label: t("workspace.projects.title"), to: "/projects" },
+        { label: t("sidebar.home"), to: `/w/${ws}/home` },
+        { label: t("workspace.projects.title"), to: `/w/${ws}/projects` },
     ];
 
     return (

@@ -26,7 +26,7 @@ describe("ErrorBoundary", () => {
             </ErrorBoundary>,
         );
         expect(screen.getByText(en["error.unexpected.title"])).toBeInTheDocument();
-        expect(screen.getByRole("link", { name: en["error.goHome"] })).toHaveAttribute("href", "/home");
+        expect(screen.getByRole("link", { name: en["error.goHome"] })).toHaveAttribute("href", "/w/ws1/home");
         expect(screen.getByRole("button", { name: en["error.retry"] })).toBeInTheDocument();
         expect(log).toHaveBeenCalled();
     });

@@ -7,6 +7,7 @@ import { FiFolder, FiGrid, FiList } from "react-icons/fi";
 import { ViewToggle } from "./ViewToggle";
 import { Button } from "./Button";
 import { EmptyState } from "./EmptyState";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 type ProjectListProps = {
     projects: Project[];
@@ -31,6 +32,7 @@ export function ProjectList({
     view = "list",
     onViewChange,
 }: ProjectListProps) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const shown = limit === undefined ? projects : projects.slice(0, limit);
 
@@ -38,7 +40,7 @@ export function ProjectList({
         <section className="flex min-h-0 flex-col">
             <SectionHeader
                 title={t("workspace.projects.title")}
-                href="/projects"
+                href={`/w/${ws}/projects`}
                 onCreate={onCreate}
                 extra={
                     onViewChange && (
@@ -99,7 +101,7 @@ export function ProjectList({
                 </div>
             )}
             {shown.length < projects.length && (
-                <ViewAllLink href="/projects" total={projects.length} />
+                <ViewAllLink href={`/w/${ws}/projects`} total={projects.length} />
             )}
         </section>
     );
