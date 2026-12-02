@@ -6,6 +6,8 @@ export type Plan = {
     // A single emoji, or "" for none.
     icon: string;
     teamName: string | null;
+    // Only listed roles and teams can see a restricted plan.
+    restricted: boolean;
     taskCount: number;
     doneTaskCount: number;
 };

@@ -133,6 +133,7 @@ type ProjectDto = {
     description: string;
     icon: string;
     identifier: string;
+    restricted: boolean;
     task_count: number;
     done_task_count: number;
 };
@@ -166,6 +167,7 @@ type PlanDto = {
     name: string;
     description: string;
     icon: string;
+    restricted: boolean;
     task_count: number;
     done_task_count: number;
 };
@@ -346,6 +348,7 @@ function toProject(dto: ProjectDto): Project {
         description: dto.description,
         icon: dto.icon,
         identifier: dto.identifier,
+        restricted: dto.restricted ?? false,
         taskCount: dto.task_count,
         doneTaskCount: dto.done_task_count ?? 0,
     };
@@ -368,6 +371,7 @@ function toPlan(dto: PlanDto): Plan {
         description: dto.description,
         icon: dto.icon,
         teamName: dto.team_name,
+        restricted: dto.restricted ?? false,
         taskCount: dto.task_count,
         doneTaskCount: dto.done_task_count,
     };

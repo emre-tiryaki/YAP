@@ -6,6 +6,8 @@ export type Project = {
   icon: string;
   // The project code of task keys, e.g. "ABC" in ABC-12.
   identifier: string;
+  // Only listed roles and teams can see a restricted project.
+  restricted: boolean;
   taskCount: number;
   // Tasks that are finished.
   doneTaskCount: number;
