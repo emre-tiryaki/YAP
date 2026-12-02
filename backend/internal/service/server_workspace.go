@@ -22,10 +22,11 @@ func (s *AuthService) CreateTeamWorkspace(ctx context.Context, userID, name stri
 	id := model.NewID()
 	err := database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
 		now := s.stamp(s.now())
-		if err := s.sessions.InsertWorkspace(ctx, tx, id, kindTeam, name, now); err != nil {
+		// The sync row comes first: the server_seq trigger needs it when the workspace row is written.
+		if err := s.repo.InsertWorkspaceSync(ctx, tx, id); err != nil {
 			return err
 		}
-		if err := s.repo.InsertWorkspaceSync(ctx, tx, id); err != nil {
+		if err := s.sessions.InsertWorkspace(ctx, tx, id, kindTeam, name, now); err != nil {
 			return err
 		}
 		ownerRoleID, err := seedRoles(ctx, tx, s.roles, id, now)
