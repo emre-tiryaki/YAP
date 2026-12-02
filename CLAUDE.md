@@ -60,10 +60,11 @@ Table-driven, against a real SQLite DB in `t.TempDir()` (so migrations and pragm
 
 React 19 + TypeScript (strict, `verbatimModuleSyntax`, `erasableSyntaxOnly` → no `enum`/`namespace`), Vite, Tailwind v4, TanStack Query, react-router.
 
-- Vite proxies `/api` to `http://localhost:$BACKEND_PORT`, so the frontend calls relative `/api/...` paths.
+- Vite proxies `/api` to `http://127.0.0.1:$BACKEND_PORT` (the backend listens on loopback only), so the frontend calls relative `/api/...` paths.
 - `src/api/client.ts` is the single HTTP boundary: it defines snake_case `*Dto` types, maps them to camelCase domain types in `src/types/`, parses dates, and throws typed `ApiError(status, code)` from the backend's `{"error": "..."}` body. Components never call `fetch`.
 - Data fetching is done through TanStack Query hooks in `src/hooks/` (`useProjects`, `usePlans`, `useTasks`, `useComments`, `useWorkspace`).
-- Routes (`App.tsx`): `/home` (workspace home), `/projects/:projectId` (project detail with plans), `/projects/:projectId/plans/:planId` (plan board: list/kanban views, drag-and-drop via `@dnd-kit`).
+- Routes (`App.tsx`) live under `/w/:workspaceId/`: `home` (workspace home), `projects/:projectId` (project detail with plans), `projects/:projectId/plans/:planId` (plan board: list/kanban views, drag-and-drop via `@dnd-kit`). `/` and old paths redirect to the last used (`localStorage` `yap.lastWorkspace`) or personal workspace.
+- Workspace-scoped API routes are `/api/w/{ws}/...`; handlers get the session per request from `handler.SessionFunc`. Device/user routes (`/api/settings`, `/api/github`, `/api/ai`, `/api/account`) stay unscoped and use the personal session.
 - UI strings go through `useTranslate()` keyed by `src/i18n/en.json` (`tr.json` also exists).
 - Folders are organized by type: `api/`, `components/`, `hooks/`, `pages/`, `types/`, `i18n/`, `util/` (see `docs/conventions.md` §3.3).
 - Component files export only components (react-refresh lint rule); named exports except route pages.
