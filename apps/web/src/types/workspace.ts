@@ -16,4 +16,7 @@ export type WorkspaceSummary = {
   name: string;
   kind: "personal" | "team";
   membershipId: string;
+  roleId: string;
+  roleName: string;
+  permissions: string[];
 };

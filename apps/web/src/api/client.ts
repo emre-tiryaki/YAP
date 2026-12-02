@@ -437,6 +437,9 @@ type WorkspaceSummaryDto = {
     name: string;
     kind: "personal" | "team";
     membership_id: string;
+    role_id: string;
+    role_name: string;
+    permissions: string[];
 };
 
 export async function listWorkspaces(): Promise<WorkspaceSummary[]> {
@@ -446,6 +449,9 @@ export async function listWorkspaces(): Promise<WorkspaceSummary[]> {
         name: d.name,
         kind: d.kind,
         membershipId: d.membership_id,
+        roleId: d.role_id,
+        roleName: d.role_name,
+        permissions: d.permissions,
     }));
 }
 
