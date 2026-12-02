@@ -48,6 +48,7 @@ erDiagram
     }
 
     project_access {
+        TEXT id PK
         TEXT workspace_id FK
         TEXT project_id FK
         TEXT role_id FK
@@ -58,6 +59,7 @@ erDiagram
     }
 
     plan_access {
+        TEXT id PK
         TEXT workspace_id FK
         TEXT plan_id FK
         TEXT role_id FK
@@ -454,8 +456,8 @@ Rules:
 | Team names are unique within a workspace. | Partial unique index: `WHERE deleted_at IS NULL`. |
 | A user can have only one membership in a given workspace. | Unique constraint on `(workspace_id, user_id)`. |
 | A membership has a role of its own workspace. | `memberships (role_id, workspace_id)` → `roles (id, workspace_id)`. |
-| A role name is unique within a workspace; system keys are valid. | Partial unique index on `roles (workspace_id, name) WHERE deleted_at IS NULL`; `roles.system_key` is `NULL` or `CHECK IN ('owner','admin','member','viewer')`. |
-| An access row names exactly one of a role or a team, both of the same workspace as the project or plan. | `CHECK ((role_id IS NULL) <> (team_id IS NULL))`; composite foreign keys on `(project_id / plan_id, workspace_id)`, `(role_id, workspace_id)` and `(team_id, workspace_id)`. Re-adding clears `removed_at` instead of inserting. |
+| A role name is unique within a workspace; system keys are valid. | Partial unique index on `roles (workspace_id, name) WHERE deleted_at IS NULL`; `roles.system_key` is `NULL` or `CHECK IN ('owner','admin','member','viewer')`, and a partial unique index on `roles (workspace_id, system_key) WHERE system_key IS NOT NULL` allows one seed role of each kind per workspace. |
+| An access row names exactly one of a role or a team, both of the same workspace as the project or plan. | `CHECK ((role_id IS NULL) <> (team_id IS NULL))`; composite foreign keys on `(project_id / plan_id, workspace_id)`, `(role_id, workspace_id)` and `(team_id, workspace_id)`. Each row has its own `id` (primary key, the sync row key); partial unique indexes on `(project_id / plan_id, role_id)` and `(project_id / plan_id, team_id)` stop duplicate entries. Re-adding clears `removed_at` instead of inserting. |
 | PostgreSQL only: a pushed batch can be applied in any order. | Foreign keys are `DEFERRABLE INITIALLY DEFERRED`, checked at commit of the batch transaction. |
 | PostgreSQL only: one account per user, one email per account, unique tokens. | `accounts.user_id` primary key, unique `email`, unique `device_tokens.token_hash`. |
 | Enum values must be valid. | `CHECK` constraint. |
@@ -531,8 +533,8 @@ All of these rules are protected by unit tests.
 | workspaces     | Both     | Authorization and synchronization boundary | `kind` cannot be changed after creation. |
 | memberships    | Both     | Role connecting a user to a workspace | `role_id` points to `roles`; `created_by` and assignments reference this table. |
 | roles          | Both     | Named permission sets of a workspace | Synchronized. `permissions` is a sorted JSON array validated by the service; `system_key` marks the four seed roles; soft-deleted with `deleted_at`. |
-| project_access | Both     | Roles and teams that may see a restricted project | Synchronized. Used only while `projects.restricted = 1`; soft-removed with `removed_at`. |
-| plan_access    | Both     | Roles and teams that may see a restricted plan | Synchronized. Used only while `plans.restricted = 1`; soft-removed with `removed_at`. |
+| project_access | Both     | Roles and teams that may see a restricted project | Synchronized. `id` is the row key. Used only while `projects.restricted = 1`; soft-removed with `removed_at`. |
+| plan_access    | Both     | Roles and teams that may see a restricted plan | Synchronized. `id` is the row key. Used only while `plans.restricted = 1`; soft-removed with `removed_at`. |
 | teams          | Both     | Groups of people within a workspace | |
 | team_members   | Both     | Team membership | `role`: `lead` or `member`. |
 | projects       | Both     | Unit of work | `archived_at` indicates archival; `deleted_at` indicates deletion. `icon` is an optional emoji (`NULL` = none). `restricted` (`INTEGER NOT NULL DEFAULT 0`) limits visibility to `project_access`. |

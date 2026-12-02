@@ -27,7 +27,7 @@ CREATE TABLE roles (
     id           TEXT NOT NULL PRIMARY KEY CHECK (length(id) = 36),
     workspace_id TEXT NOT NULL REFERENCES workspaces (id) DEFERRABLE INITIALLY DEFERRED,
     name         TEXT NOT NULL,
-    system_key   TEXT CHECK (system_key IN ('owner', 'admin', 'member', 'viewer')),
+    system_key   TEXT CHECK (system_key IS NULL OR system_key IN ('owner', 'admin', 'member', 'viewer')),
     permissions  TEXT NOT NULL,
     created_at   TEXT NOT NULL,
     updated_at   TEXT NOT NULL,
@@ -36,6 +36,7 @@ CREATE TABLE roles (
     UNIQUE (id, workspace_id)
 );
 CREATE UNIQUE INDEX idx_roles_workspace_id_name ON roles (workspace_id, name) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX idx_roles_workspace_id_system_key ON roles (workspace_id, system_key) WHERE system_key IS NOT NULL;
 CREATE INDEX idx_roles_workspace_id_server_seq ON roles (workspace_id, server_seq);
 
 CREATE TABLE memberships (
@@ -127,6 +128,7 @@ CREATE INDEX idx_team_members_team_id ON team_members (team_id);
 CREATE INDEX idx_team_members_workspace_id_server_seq ON team_members (workspace_id, server_seq);
 
 CREATE TABLE project_access (
+    id           TEXT NOT NULL PRIMARY KEY CHECK (length(id) = 36),
     workspace_id TEXT NOT NULL REFERENCES workspaces (id) DEFERRABLE INITIALLY DEFERRED,
     project_id   TEXT NOT NULL,
     role_id      TEXT,
@@ -175,6 +177,7 @@ CREATE UNIQUE INDEX idx_plans_project_id_team_id_name
 CREATE INDEX idx_plans_workspace_id_server_seq ON plans (workspace_id, server_seq);
 
 CREATE TABLE plan_access (
+    id           TEXT NOT NULL PRIMARY KEY CHECK (length(id) = 36),
     workspace_id TEXT NOT NULL REFERENCES workspaces (id) DEFERRABLE INITIALLY DEFERRED,
     plan_id      TEXT NOT NULL,
     role_id      TEXT,
