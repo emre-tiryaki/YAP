@@ -106,7 +106,7 @@ func main() {
 	mux.Handle("/", webui.Handler())
 
 	srv := &http.Server{
-		Addr:              ":" + cfg.Port,
+		Addr:              "127.0.0.1:" + cfg.Port, // local only: the API has no auth
 		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
@@ -122,9 +122,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	log.Printf("listening on http://localhost%s", srv.Addr)
+	log.Printf("listening on http://localhost:%s", cfg.Port)
 	if cfg.OpenBrowser {
-		webui.OpenBrowser("http://localhost" + srv.Addr)
+		webui.OpenBrowser("http://localhost:" + cfg.Port)
 	}
 	if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)

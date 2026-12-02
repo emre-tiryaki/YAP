@@ -22,5 +22,6 @@ test:
 build:
 	cd apps/web && bun install --frozen-lockfile && bun run build
 	mkdir -p backend/internal/webui/dist
+	find backend/internal/webui/dist -mindepth 1 ! -name .gitkeep -delete
 	cp -r apps/web/dist/. backend/internal/webui/dist/
 	cd backend && go build -o ../bin/yap ./cmd/backend

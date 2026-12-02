@@ -19,10 +19,18 @@ func Handler() http.Handler {
 	if err != nil {
 		panic(err) // dist is embedded at compile time
 	}
+	return handler(sub)
+}
+
+func handler(sub fs.FS) http.Handler {
 	files := http.FileServerFS(sub)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			http.NotFound(w, r)
+			return
+		}
+		if _, err := fs.Stat(sub, "index.html"); err != nil {
+			http.Error(w, "Frontend not built. Run make build.", http.StatusServiceUnavailable)
 			return
 		}
 		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
