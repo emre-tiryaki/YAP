@@ -78,6 +78,7 @@ func TestPostgresDeferredForeignKeys(t *testing.T) {
 	defer tx.Rollback()
 	// Children first, parents last: only valid with deferred checks.
 	stmts := []string{
+		"INSERT INTO workspace_sync (workspace_id) VALUES ('" + pgW1 + "')",
 		"INSERT INTO memberships (id, workspace_id, user_id, role_id, joined_at, updated_at) VALUES ('" + pgM1 + "', '" + pgW1 + "', '" + pgU1 + "', '" + pgR1 + "', '" + pgTS + "', '" + pgTS + "')",
 		"INSERT INTO roles (id, workspace_id, name, permissions, created_at, updated_at) VALUES ('" + pgR1 + "', '" + pgW1 + "', 'owner', '[]', '" + pgTS + "', '" + pgTS + "')",
 		"INSERT INTO workspaces (id, kind, name, created_at, updated_at) VALUES ('" + pgW1 + "', 'personal', 'w', '" + pgTS + "', '" + pgTS + "')",
@@ -106,6 +107,7 @@ func TestPostgresCompositeForeignKeyChecksWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, w := range []string{pgW1, pgW2} {
+		exec(setup, "INSERT INTO workspace_sync (workspace_id) VALUES ('"+w+"')")
 		exec(setup, "INSERT INTO workspaces (id, kind, name, created_at, updated_at) VALUES ('"+w+"', 'team', 'w', '"+pgTS+"', '"+pgTS+"')")
 	}
 	exec(setup, "INSERT INTO projects (id, workspace_id, name, created_at, updated_at) VALUES ('"+pgP1+"', '"+pgW1+"', 'p', '"+pgTS+"', '"+pgTS+"')")
