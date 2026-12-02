@@ -2,7 +2,9 @@ package pgrepo
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/emre-tiryaki/YAP/backend/internal/database"
@@ -116,10 +118,18 @@ func (*RoleRepository) NameTaken(ctx context.Context, q database.DBTX, workspace
 	return n > 0, nil
 }
 
-// MemberCount counts the live memberships that use the role.
+// MemberCount counts the live memberships that use the role. It locks the
+// role row first: memberships that take the role hold a share lock on it, so
+// a delete cannot pass the check while an assignment is still uncommitted.
 func (*RoleRepository) MemberCount(ctx context.Context, q database.DBTX, workspaceID, id string) (int, error) {
-	var n int
+	var locked string
 	err := q.QueryRowContext(ctx,
+		`SELECT id FROM roles WHERE workspace_id = $1 AND id = $2 FOR UPDATE`, workspaceID, id).Scan(&locked)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("lock role: %w", err)
+	}
+	var n int
+	err = q.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM memberships WHERE workspace_id = $1 AND role_id = $2 AND left_at IS NULL`,
 		workspaceID, id).Scan(&n)
 	if err != nil {
