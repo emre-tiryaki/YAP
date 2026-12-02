@@ -469,7 +469,9 @@ All of these rules are protected by unit tests.
 | Rule | Notes |
 | ---- | ----- |
 | Each user can have one `personal` workspace. | Teams cannot be created in a `personal` workspace. |
-| The last `owner` cannot leave or have their role downgraded. | Counted among members without `left_at`. |
+| The last `owner` cannot leave, be removed or have their role downgraded. | Counted among members without `left_at`; the change fails with `last_owner` (conflict, 409). |
+| Only an `owner` may grant the `owner` role, change an owner's role or remove an owner. | Otherwise an admin with `member.manage` could make themselves owner; the change fails with `ErrForbidden` (403). |
+| Leaving or removing a member closes their team and task assignments. | In the same transaction `team_members` and `task_assignees` of that membership get `removed_at`. |
 | The `owner` role is immutable and cannot be deleted. | Role update and delete reject `system_key = 'owner'`. |
 | A role that is in use cannot be deleted. | A live membership or open invitation with that `role_id` makes the delete fail with `role_in_use` (conflict, 409). Otherwise the role gets `deleted_at`. |
 | Every write method starts with a permission check. | `require(session, perm)` from the fixed permission list; a missing permission is `ErrForbidden` (403). In a personal workspace the user is `owner`. |

@@ -50,7 +50,7 @@ func TestAIPromptTaskPlanProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	planID := e.planOf(t, project.ID)
-	plan, err := e.projects.repo.GetPlan(e.ctx, e.db, e.session.WorkspaceID, project.ID, planID)
+	plan, err := e.projects.repo.GetPlan(e.ctx, e.db, e.session.WorkspaceID, project.ID, planID, model.Viewer{Bypass: true})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -26,6 +26,13 @@ var (
 	ErrRelationExists = fmt.Errorf("%w: relation", ErrConflict)
 	// ErrRoleNameTaken is a conflict: a live role already has that name.
 	ErrRoleNameTaken = fmt.Errorf("%w: role name", ErrConflict)
+	// ErrTeamNameTaken is a conflict: a live team already has that name.
+	ErrTeamNameTaken = fmt.Errorf("%w: team name", ErrConflict)
+	// ErrAccessListExcludesSelf means the access list would hide the item
+	// from the member who sets it.
+	ErrAccessListExcludesSelf = errors.New("access list excludes self")
+	// ErrLastOwner means the change would leave the workspace without an owner.
+	ErrLastOwner = errors.New("last owner")
 	// ErrRoleInUse means a live membership still uses the role.
 	ErrRoleInUse = errors.New("role in use")
 	ErrForbidden = errors.New("forbidden")

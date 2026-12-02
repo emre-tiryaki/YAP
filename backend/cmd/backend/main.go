@@ -53,7 +53,8 @@ func main() {
 	}
 
 	settingsRepo := repository.NewSettingsRepository()
-	projectSvc := service.NewProjectService(db, projectRepo, settingsRepo)
+	accessRepo := repository.NewAccessRepository()
+	projectSvc := service.NewProjectService(db, projectRepo, settingsRepo).WithAccess(accessRepo)
 	taskSvc := service.NewTaskService(db, projectRepo, taskRepo, repository.NewTaskActivityRepository())
 	commentSvc := service.NewCommentService(db, taskRepo, commentRepo)
 	labelSvc := service.NewLabelService(db, projectRepo, repository.NewLabelRepository())
@@ -100,6 +101,9 @@ func main() {
 	handler.NewCommentHandler(sessions, commentSvc).Register(mux)
 	handler.NewLabelHandler(sessions, labelSvc).Register(mux)
 	handler.NewRoleHandler(sessions, service.NewRoleService(db, roleRepo)).Register(mux)
+	handler.NewAccessHandler(sessions, service.NewAccessService(db, accessRepo, projectRepo)).Register(mux)
+	handler.NewTeamHandler(sessions, service.NewTeamService(db, repository.NewTeamRepository())).Register(mux)
+	handler.NewMemberHandler(sessions, service.NewMemberService(db, repository.NewMemberRepository(), roleRepo)).Register(mux)
 	handler.NewResourceHandler(sessions, resourceSvc).Register(mux)
 	handler.NewRepositoryHandler(sessions, repositorySvc).Register(mux)
 	handler.NewGitHubHandler(session, githubSvc).Register(mux)

@@ -22,15 +22,16 @@ func NewSearchRepository() *SearchRepository {
 	return &SearchRepository{}
 }
 
-func (*SearchRepository) SearchProjects(ctx context.Context, q database.DBTX, workspaceID, needle string, limit int) ([]model.SearchProject, error) {
+func (*SearchRepository) SearchProjects(ctx context.Context, q database.DBTX, workspaceID, needle string, limit int, v model.Viewer) ([]model.SearchProject, error) {
 	rows, err := q.QueryContext(ctx,
-		`SELECT id, name, COALESCE(icon, '')
-		 FROM projects
-		 WHERE workspace_id = ? AND deleted_at IS NULL
-		   AND instr(`+fold+`(name), ?) > 0
-		 ORDER BY instr(`+fold+`(name), ?) <> 1, length(name), name, id
+		`SELECT p.id, p.name, COALESCE(p.icon, '')
+		 FROM projects p
+		 WHERE p.workspace_id = ? AND p.deleted_at IS NULL
+		   AND instr(`+fold+`(p.name), ?) > 0
+		   AND `+visibleProject("p")+`
+		 ORDER BY instr(`+fold+`(p.name), ?) <> 1, length(p.name), p.name, p.id
 		 LIMIT ?`,
-		workspaceID, needle, needle, limit,
+		append(append([]any{workspaceID, needle}, viewerArgs(v)...), needle, limit)...,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("search projects: %w", err)
@@ -42,16 +43,17 @@ func (*SearchRepository) SearchProjects(ctx context.Context, q database.DBTX, wo
 	})
 }
 
-func (*SearchRepository) SearchPlans(ctx context.Context, q database.DBTX, workspaceID, needle string, limit int) ([]model.SearchPlan, error) {
+func (*SearchRepository) SearchPlans(ctx context.Context, q database.DBTX, workspaceID, needle string, limit int, v model.Viewer) ([]model.SearchPlan, error) {
 	rows, err := q.QueryContext(ctx,
 		`SELECT pl.id, pl.project_id, p.name, pl.name, COALESCE(pl.icon, '')
 		 FROM plans pl
 		 JOIN projects p ON p.id = pl.project_id AND p.workspace_id = pl.workspace_id
 		 WHERE pl.workspace_id = ? AND pl.deleted_at IS NULL AND p.deleted_at IS NULL
 		   AND instr(`+fold+`(pl.name), ?) > 0
+		   AND `+visiblePlan("pl", "p")+`
 		 ORDER BY instr(`+fold+`(pl.name), ?) <> 1, length(pl.name), pl.name, pl.id
 		 LIMIT ?`,
-		workspaceID, needle, needle, limit,
+		append(append([]any{workspaceID, needle}, planArgs(v)...), needle, limit)...,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("search plans: %w", err)
@@ -64,7 +66,7 @@ func (*SearchRepository) SearchPlans(ctx context.Context, q database.DBTX, works
 }
 
 // SearchTasks matches task titles and descriptions; title matches rank first.
-func (*SearchRepository) SearchTasks(ctx context.Context, q database.DBTX, workspaceID, needle string, limit int) ([]model.SearchTask, error) {
+func (*SearchRepository) SearchTasks(ctx context.Context, q database.DBTX, workspaceID, needle string, limit int, v model.Viewer) ([]model.SearchTask, error) {
 	rows, err := q.QueryContext(ctx,
 		`SELECT t.id, t.project_id, p.name, t.plan_id, pl.name,
 		        COALESCE(t.parent_id, ''), t.title, t.completed_at IS NOT NULL
@@ -77,10 +79,11 @@ func (*SearchRepository) SearchTasks(ctx context.Context, q database.DBTX, works
 		   AND (t.parent_id IS NULL OR parent.deleted_at IS NULL)
 		   AND (instr(`+fold+`(t.title), ?) > 0
 		        OR instr(`+fold+`(COALESCE(t.description, '')), ?) > 0)
+		   AND `+visiblePlan("pl", "p")+`
 		 ORDER BY instr(`+fold+`(t.title), ?) = 0, instr(`+fold+`(t.title), ?) <> 1,
 		          t.completed_at IS NOT NULL, length(t.title), t.title, t.id
 		 LIMIT ?`,
-		workspaceID, needle, needle, needle, needle, limit,
+		append(append([]any{workspaceID, needle, needle}, planArgs(v)...), needle, needle, limit)...,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("search tasks: %w", err)
@@ -94,7 +97,7 @@ func (*SearchRepository) SearchTasks(ctx context.Context, q database.DBTX, works
 }
 
 // TaskByKey finds the live task with the given project identifier and number.
-func (*SearchRepository) TaskByKey(ctx context.Context, q database.DBTX, workspaceID, identifier string, number int) (model.SearchTask, bool, error) {
+func (*SearchRepository) TaskByKey(ctx context.Context, q database.DBTX, workspaceID, identifier string, number int, v model.Viewer) (model.SearchTask, bool, error) {
 	var t model.SearchTask
 	err := q.QueryRowContext(ctx,
 		`SELECT t.id, t.project_id, p.name, t.plan_id, pl.name,
@@ -105,8 +108,9 @@ func (*SearchRepository) TaskByKey(ctx context.Context, q database.DBTX, workspa
 		 LEFT JOIN tasks parent ON parent.id = t.parent_id
 		 WHERE t.workspace_id = ? AND p.identifier = ? AND t.number = ?
 		   AND t.deleted_at IS NULL AND p.deleted_at IS NULL AND pl.deleted_at IS NULL
-		   AND (t.parent_id IS NULL OR parent.deleted_at IS NULL)`,
-		workspaceID, identifier, number,
+		   AND (t.parent_id IS NULL OR parent.deleted_at IS NULL)
+		   AND `+visiblePlan("pl", "p"),
+		append([]any{workspaceID, identifier, number}, planArgs(v)...)...,
 	).Scan(&t.ID, &t.ProjectID, &t.ProjectName, &t.PlanID, &t.PlanName, &t.ParentID, &t.Title, &t.Done)
 	if errors.Is(err, sql.ErrNoRows) {
 		return model.SearchTask{}, false, nil

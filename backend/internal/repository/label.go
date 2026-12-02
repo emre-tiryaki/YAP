@@ -16,12 +16,13 @@ func NewLabelRepository() *LabelRepository {
 }
 
 // List returns the live labels of a project in display order.
-func (*LabelRepository) List(ctx context.Context, q database.DBTX, workspaceID, projectID string) ([]model.Label, error) {
+func (*LabelRepository) List(ctx context.Context, q database.DBTX, workspaceID, projectID string, v model.Viewer) ([]model.Label, error) {
 	rows, err := q.QueryContext(ctx,
-		`SELECT id, name, color, position FROM labels
-		 WHERE workspace_id = ? AND project_id = ? AND deleted_at IS NULL
-		 ORDER BY position, id`,
-		workspaceID, projectID,
+		`SELECT l.id, l.name, l.color, l.position FROM labels l
+		 JOIN projects p ON p.id = l.project_id AND p.workspace_id = l.workspace_id
+		 WHERE l.workspace_id = ? AND l.project_id = ? AND l.deleted_at IS NULL AND `+visibleProject("p")+`
+		 ORDER BY l.position, l.id`,
+		append([]any{workspaceID, projectID}, viewerArgs(v)...)...,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list labels: %w", err)
@@ -55,12 +56,13 @@ func (*LabelRepository) Insert(ctx context.Context, q database.DBTX, l model.Lab
 }
 
 // Get returns a live label.
-func (*LabelRepository) Get(ctx context.Context, q database.DBTX, workspaceID, labelID string) (model.Label, error) {
+func (*LabelRepository) Get(ctx context.Context, q database.DBTX, workspaceID, labelID string, v model.Viewer) (model.Label, error) {
 	l := model.Label{ID: labelID, WorkspaceID: workspaceID}
 	err := q.QueryRowContext(ctx,
-		`SELECT project_id, name, color, position FROM labels
-		 WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`,
-		labelID, workspaceID,
+		`SELECT l.project_id, l.name, l.color, l.position FROM labels l
+		 JOIN projects p ON p.id = l.project_id AND p.workspace_id = l.workspace_id
+		 WHERE l.id = ? AND l.workspace_id = ? AND l.deleted_at IS NULL AND `+visibleProject("p"),
+		append([]any{labelID, workspaceID}, viewerArgs(v)...)...,
 	).Scan(&l.ProjectID, &l.Name, &l.Color, &l.Position)
 	if err != nil {
 		return model.Label{}, fmt.Errorf("get label: %w", err)

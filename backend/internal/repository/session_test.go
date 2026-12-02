@@ -118,6 +118,7 @@ func TestSessionPersonalSession(t *testing.T) {
 		MembershipID:  s.MembershipID,
 		RoleID:        s.RoleIDs[model.RoleOwner],
 		RoleKey:       model.RoleOwner,
+		TeamIDs:       []string{},
 		Permissions:   model.AllPermissions,
 		Bypass:        true,
 	}

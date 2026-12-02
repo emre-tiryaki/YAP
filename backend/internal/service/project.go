@@ -18,18 +18,18 @@ import (
 const defaultPlanName = "Main"
 
 type ProjectRepository interface {
-	List(ctx context.Context, q database.DBTX, workspaceID string) ([]model.Project, error)
+	List(ctx context.Context, q database.DBTX, workspaceID string, v model.Viewer) ([]model.Project, error)
 	Insert(ctx context.Context, q database.DBTX, p model.Project, now string) error
 	InsertPlan(ctx context.Context, q database.DBTX, p model.Plan, now string) error
 	InsertStatus(ctx context.Context, q database.DBTX, s model.Status, now string) error
-	Name(ctx context.Context, q database.DBTX, workspaceID, projectID string) (string, error)
-	DefaultPlanID(ctx context.Context, q database.DBTX, workspaceID, projectID string) (string, error)
-	PlanID(ctx context.Context, q database.DBTX, workspaceID, projectID, planID string) (string, error)
-	Get(ctx context.Context, q database.DBTX, workspaceID, projectID string) (model.Project, error)
-	ListPlans(ctx context.Context, q database.DBTX, workspaceID, projectID string) ([]model.Plan, error)
+	Name(ctx context.Context, q database.DBTX, workspaceID, projectID string, v model.Viewer) (string, error)
+	DefaultPlanID(ctx context.Context, q database.DBTX, workspaceID, projectID string, v model.Viewer) (string, error)
+	PlanID(ctx context.Context, q database.DBTX, workspaceID, projectID, planID string, v model.Viewer) (string, error)
+	Get(ctx context.Context, q database.DBTX, workspaceID, projectID string, v model.Viewer) (model.Project, error)
+	ListPlans(ctx context.Context, q database.DBTX, workspaceID, projectID string, v model.Viewer) ([]model.Plan, error)
 	PlanNameExists(ctx context.Context, q database.DBTX, workspaceID, projectID, name string) (bool, error)
-	GetPlan(ctx context.Context, q database.DBTX, workspaceID, projectID, planID string) (model.Plan, error)
-	ListStatuses(ctx context.Context, q database.DBTX, workspaceID, planID string) ([]model.Status, error)
+	GetPlan(ctx context.Context, q database.DBTX, workspaceID, projectID, planID string, v model.Viewer) (model.Plan, error)
+	ListStatuses(ctx context.Context, q database.DBTX, workspaceID, planID string, v model.Viewer) ([]model.Status, error)
 	LastStatusPosition(ctx context.Context, q database.DBTX, workspaceID, planID string) (string, error)
 	UpdateStatusPosition(ctx context.Context, q database.DBTX, workspaceID, statusID, pos, now string) error
 	UpdateStatus(ctx context.Context, q database.DBTX, workspaceID, statusID, title, description, color, now string) error
@@ -62,6 +62,8 @@ type CreateProjectInput struct {
 	Name        string
 	Description string
 	Icon        string
+	// Access optionally restricts the new project from the start.
+	Access *model.AccessList
 	// UserID is the creating user, whose default status names the first
 	// plan gets; empty uses the built-in names.
 	UserID string
@@ -71,6 +73,8 @@ type CreatePlanInput struct {
 	Name        string
 	Description string
 	Icon        string
+	// Access optionally restricts the new plan from the start.
+	Access *model.AccessList
 	// UserID is the creating user, whose default status names the plan
 	// gets; empty uses the built-in names.
 	UserID string
@@ -87,14 +91,33 @@ type ProjectService struct {
 	db       *sql.DB
 	repo     ProjectRepository
 	settings SettingsRepository
+	access   AccessRepository
 }
 
 func NewProjectService(db *sql.DB, repo ProjectRepository, settings SettingsRepository) *ProjectService {
 	return &ProjectService{db: db, repo: repo, settings: settings}
 }
 
+// WithAccess enables the access option of Create and CreatePlan.
+func (s *ProjectService) WithAccess(a AccessRepository) *ProjectService {
+	s.access = a
+	return s
+}
+
+// applyNewAccess stores the access list of a new item in its transaction. A
+// missing or unrestricted list is the default and needs no write.
+func (s *ProjectService) applyNewAccess(ctx context.Context, tx *sql.Tx, session model.Session, kind model.AccessKind, id string, in *model.AccessList) error {
+	if in == nil || !in.Restricted {
+		return nil
+	}
+	if s.access == nil {
+		return fmt.Errorf("%w: access lists are not available", ErrInvalidInput)
+	}
+	return applyAccess(ctx, tx, s.access, session, kind, id, *in)
+}
+
 func (s *ProjectService) List(ctx context.Context, session model.Session) ([]model.Project, error) {
-	return s.repo.List(ctx, s.db, session.WorkspaceID)
+	return s.repo.List(ctx, s.db, session.WorkspaceID, session.Viewer())
 }
 
 func (s *ProjectService) Create(ctx context.Context, session model.Session, in CreateProjectInput) (model.Project, error) {
@@ -140,16 +163,20 @@ func (s *ProjectService) Create(ctx context.Context, session model.Session, in C
 			return err
 		}
 
-		return s.insertDefaultStatuses(ctx, tx, plan, in.UserID, now)
+		if err := s.insertDefaultStatuses(ctx, tx, plan, in.UserID, now); err != nil {
+			return err
+		}
+		return s.applyNewAccess(ctx, tx, session, model.AccessProject, project.ID, in.Access)
 	})
 	if err != nil {
 		return model.Project{}, err
 	}
+	project.Restricted = in.Access != nil && in.Access.Restricted
 	return project, nil
 }
 
 func (s *ProjectService) Get(ctx context.Context, session model.Session, projectID string) (model.Project, error) {
-	project, err := s.repo.Get(ctx, s.db, session.WorkspaceID, projectID)
+	project, err := s.repo.Get(ctx, s.db, session.WorkspaceID, projectID, session.Viewer())
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return model.Project{}, fmt.Errorf("%w: project", ErrNotFound)
@@ -160,13 +187,13 @@ func (s *ProjectService) Get(ctx context.Context, session model.Session, project
 }
 
 func (s *ProjectService) Plans(ctx context.Context, session model.Session, projectID string) ([]model.Plan, error) {
-	if _, err := s.repo.Name(ctx, s.db, session.WorkspaceID, projectID); err != nil {
+	if _, err := s.repo.Name(ctx, s.db, session.WorkspaceID, projectID, session.Viewer()); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("%w: project", ErrNotFound)
 		}
 		return nil, err
 	}
-	return s.repo.ListPlans(ctx, s.db, session.WorkspaceID, projectID)
+	return s.repo.ListPlans(ctx, s.db, session.WorkspaceID, projectID, session.Viewer())
 }
 
 // CreatePlan adds a whole-project plan with the default statuses. Plan names
@@ -194,7 +221,7 @@ func (s *ProjectService) CreatePlan(ctx context.Context, session model.Session, 
 	}
 
 	err = database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
-		if _, err := s.repo.Name(ctx, tx, session.WorkspaceID, projectID); err != nil {
+		if _, err := s.repo.Name(ctx, tx, session.WorkspaceID, projectID, session.Viewer()); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return fmt.Errorf("%w: project", ErrNotFound)
 			}
@@ -212,11 +239,15 @@ func (s *ProjectService) CreatePlan(ctx context.Context, session model.Session, 
 		if err := s.repo.InsertPlan(ctx, tx, plan, now); err != nil {
 			return err
 		}
-		return s.insertDefaultStatuses(ctx, tx, plan, in.UserID, now)
+		if err := s.insertDefaultStatuses(ctx, tx, plan, in.UserID, now); err != nil {
+			return err
+		}
+		return s.applyNewAccess(ctx, tx, session, model.AccessPlan, plan.ID, in.Access)
 	})
 	if err != nil {
 		return model.Plan{}, err
 	}
+	plan.Restricted = in.Access != nil && in.Access.Restricted
 	return plan, nil
 }
 
@@ -250,7 +281,7 @@ func (s *ProjectService) insertDefaultStatuses(ctx context.Context, tx *sql.Tx, 
 }
 
 func (s *ProjectService) GetPlan(ctx context.Context, session model.Session, projectID, planID string) (model.Plan, error) {
-	plan, err := s.repo.GetPlan(ctx, s.db, session.WorkspaceID, projectID, planID)
+	plan, err := s.repo.GetPlan(ctx, s.db, session.WorkspaceID, projectID, planID, session.Viewer())
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return model.Plan{}, fmt.Errorf("%w: plan", ErrNotFound)
@@ -261,10 +292,10 @@ func (s *ProjectService) GetPlan(ctx context.Context, session model.Session, pro
 }
 
 func (s *ProjectService) Statuses(ctx context.Context, session model.Session, projectID, planID string) ([]model.Status, error) {
-	if err := s.requirePlan(ctx, s.db, session.WorkspaceID, projectID, planID); err != nil {
+	if err := s.requirePlan(ctx, s.db, session, projectID, planID); err != nil {
 		return nil, err
 	}
-	return s.repo.ListStatuses(ctx, s.db, session.WorkspaceID, planID)
+	return s.repo.ListStatuses(ctx, s.db, session.WorkspaceID, planID, session.Viewer())
 }
 
 // CreateStatus appends a status after the plan's last column. Any category is
@@ -294,7 +325,7 @@ func (s *ProjectService) CreateStatus(ctx context.Context, session model.Session
 		Category:    in.Category,
 	}
 	err := database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
-		if err := s.requirePlan(ctx, tx, session.WorkspaceID, projectID, planID); err != nil {
+		if err := s.requirePlan(ctx, tx, session, projectID, planID); err != nil {
 			return err
 		}
 		last, err := s.repo.LastStatusPosition(ctx, tx, session.WorkspaceID, planID)
@@ -318,10 +349,10 @@ func (s *ProjectService) MoveStatus(ctx context.Context, session model.Session, 
 		return err
 	}
 	return database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
-		if err := s.requirePlan(ctx, tx, session.WorkspaceID, projectID, planID); err != nil {
+		if err := s.requirePlan(ctx, tx, session, projectID, planID); err != nil {
 			return err
 		}
-		statuses, err := s.repo.ListStatuses(ctx, tx, session.WorkspaceID, planID)
+		statuses, err := s.repo.ListStatuses(ctx, tx, session.WorkspaceID, planID, session.Viewer())
 		if err != nil {
 			return err
 		}
@@ -380,10 +411,10 @@ func (s *ProjectService) UpdateStatus(ctx context.Context, session model.Session
 
 	var status model.Status
 	err := database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
-		if err := s.requirePlan(ctx, tx, session.WorkspaceID, projectID, planID); err != nil {
+		if err := s.requirePlan(ctx, tx, session, projectID, planID); err != nil {
 			return err
 		}
-		statuses, err := s.repo.ListStatuses(ctx, tx, session.WorkspaceID, planID)
+		statuses, err := s.repo.ListStatuses(ctx, tx, session.WorkspaceID, planID, session.Viewer())
 		if err != nil {
 			return err
 		}
@@ -422,10 +453,10 @@ func (s *ProjectService) DeleteStatus(ctx context.Context, session model.Session
 		return err
 	}
 	return database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
-		if err := s.requirePlan(ctx, tx, session.WorkspaceID, projectID, planID); err != nil {
+		if err := s.requirePlan(ctx, tx, session, projectID, planID); err != nil {
 			return err
 		}
-		statuses, err := s.repo.ListStatuses(ctx, tx, session.WorkspaceID, planID)
+		statuses, err := s.repo.ListStatuses(ctx, tx, session.WorkspaceID, planID, session.Viewer())
 		if err != nil {
 			return err
 		}
@@ -449,8 +480,8 @@ func (s *ProjectService) DeleteStatus(ctx context.Context, session model.Session
 	})
 }
 
-func (s *ProjectService) requirePlan(ctx context.Context, q database.DBTX, workspaceID, projectID, planID string) error {
-	if _, err := s.repo.PlanID(ctx, q, workspaceID, projectID, planID); err != nil {
+func (s *ProjectService) requirePlan(ctx context.Context, q database.DBTX, session model.Session, projectID, planID string) error {
+	if _, err := s.repo.PlanID(ctx, q, session.WorkspaceID, projectID, planID, session.Viewer()); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("%w: plan", ErrNotFound)
 		}
@@ -515,7 +546,7 @@ func (s *ProjectService) Update(ctx context.Context, session model.Session, proj
 	var project model.Project
 	err := database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
 		var err error
-		project, err = s.repo.Get(ctx, tx, session.WorkspaceID, projectID)
+		project, err = s.repo.Get(ctx, tx, session.WorkspaceID, projectID, session.Viewer())
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return fmt.Errorf("%w: project", ErrNotFound)
@@ -556,7 +587,7 @@ func (s *ProjectService) Delete(ctx context.Context, session model.Session, proj
 		return err
 	}
 	return database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
-		if _, err := s.repo.Name(ctx, tx, session.WorkspaceID, projectID); err != nil {
+		if _, err := s.repo.Name(ctx, tx, session.WorkspaceID, projectID, session.Viewer()); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return fmt.Errorf("%w: project", ErrNotFound)
 			}
@@ -589,7 +620,7 @@ func (s *ProjectService) UpdatePlan(ctx context.Context, session model.Session, 
 	var plan model.Plan
 	err := database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
 		var err error
-		plan, err = s.repo.GetPlan(ctx, tx, session.WorkspaceID, projectID, planID)
+		plan, err = s.repo.GetPlan(ctx, tx, session.WorkspaceID, projectID, planID, session.Viewer())
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return fmt.Errorf("%w: plan", ErrNotFound)
@@ -628,7 +659,7 @@ func (s *ProjectService) DeletePlan(ctx context.Context, session model.Session, 
 		return err
 	}
 	return database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
-		plan, err := s.repo.GetPlan(ctx, tx, session.WorkspaceID, projectID, planID)
+		plan, err := s.repo.GetPlan(ctx, tx, session.WorkspaceID, projectID, planID, session.Viewer())
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return fmt.Errorf("%w: plan", ErrNotFound)

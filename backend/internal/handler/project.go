@@ -41,18 +41,28 @@ type projectResponse struct {
 	Description string `json:"description"`
 	Icon        string `json:"icon"`
 	Identifier  string `json:"identifier"`
+	Restricted  bool   `json:"restricted"`
 	TaskCount   int    `json:"task_count"`
 	DoneCount   int    `json:"done_task_count"`
 }
 
 type createProjectRequest struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Icon        string `json:"icon"`
+	Name        string      `json:"name"`
+	Description string      `json:"description"`
+	Icon        string      `json:"icon"`
+	Access      *accessBody `json:"access"`
+}
+
+func (b *accessBody) modelPtr() *model.AccessList {
+	if b == nil {
+		return nil
+	}
+	l := b.model()
+	return &l
 }
 
 func toProjectResponse(p model.Project) projectResponse {
-	return projectResponse{ID: p.ID, Name: p.Name, Description: p.Description, Icon: p.Icon, Identifier: p.Identifier, TaskCount: p.TaskCount, DoneCount: p.DoneCount}
+	return projectResponse{ID: p.ID, Name: p.Name, Description: p.Description, Icon: p.Icon, Identifier: p.Identifier, Restricted: p.Restricted, TaskCount: p.TaskCount, DoneCount: p.DoneCount}
 }
 
 func (h *ProjectHandler) list(w http.ResponseWriter, r *http.Request) {
@@ -88,6 +98,7 @@ func (h *ProjectHandler) create(w http.ResponseWriter, r *http.Request) {
 		Name:        req.Name,
 		Description: req.Description,
 		Icon:        req.Icon,
+		Access:      req.Access.modelPtr(),
 		UserID:      sess.UserID,
 	})
 	if err != nil {
@@ -98,9 +109,10 @@ func (h *ProjectHandler) create(w http.ResponseWriter, r *http.Request) {
 }
 
 type createPlanRequest struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Icon        string `json:"icon"`
+	Name        string      `json:"name"`
+	Description string      `json:"description"`
+	Icon        string      `json:"icon"`
+	Access      *accessBody `json:"access"`
 }
 
 type planResponse struct {
@@ -111,6 +123,7 @@ type planResponse struct {
 	Name        string  `json:"name"`
 	Description string  `json:"description"`
 	Icon        string  `json:"icon"`
+	Restricted  bool    `json:"restricted"`
 	TaskCount   int     `json:"task_count"`
 	DoneCount   int     `json:"done_task_count"`
 }
@@ -122,6 +135,7 @@ func toPlanResponse(p model.Plan) planResponse {
 		Name:        p.Name,
 		Description: p.Description,
 		Icon:        p.Icon,
+		Restricted:  p.Restricted,
 		TaskCount:   p.TaskCount,
 		DoneCount:   p.DoneCount,
 	}
@@ -179,6 +193,7 @@ func (h *ProjectHandler) createPlan(w http.ResponseWriter, r *http.Request) {
 		Name:        req.Name,
 		Description: req.Description,
 		Icon:        req.Icon,
+		Access:      req.Access.modelPtr(),
 		UserID:      sess.UserID,
 	})
 	if err != nil {

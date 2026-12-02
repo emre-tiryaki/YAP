@@ -151,7 +151,7 @@ All workspace-scoped routes move from `/api/...` to `/api/w/{ws}/...` (for examp
 - `members`: `GET`; `PATCH {id}` (`role_id`); `DELETE {id}`; `POST leave`.
 - `roles`: `GET`, `POST`, `PATCH {id}`, `DELETE {id}` (`owner` rejected; a role in use → 409 `role_in_use`).
 - `teams`, `teams/{id}/members`: CRUD.
-- `projects/{id}/access`, `plans/{id}/access`: `PUT {"restricted": bool, "role_ids": [], "team_ids": []}`.
+- `projects/{id}/access`, `projects/{id}/plans/{planId}/access`: `GET`, `PUT {"restricted": bool, "role_ids": [], "team_ids": []}`. Project and plan create also accept this object as `access`. Only an owner may grant, change or remove the `owner` role.
 - `invitations`: `GET`, `POST {email, role_id}` (in development mode the response contains `link`), `DELETE {id}`.
 
 ### Server only
@@ -167,7 +167,7 @@ All workspace-scoped routes move from `/api/...` to `/api/w/{ws}/...` (for examp
 
 ### New error codes
 
-`unauthenticated` (401), `invalid_credentials` (401), `forbidden` (403, exists), `email_taken` (409), `role_in_use` (409), `access_list_excludes_self` (400), `invitation_invalid` (410), `resync_required` (410), `server_unavailable` (502), `offline_read_only` (503).
+`unauthenticated` (401), `invalid_credentials` (401), `forbidden` (403, exists), `email_taken` (409), `role_in_use` (409), `last_owner` (409, the change would leave the workspace without an owner), `access_list_excludes_self` (400, the access list would hide the item from the member who sets it), `invitation_invalid` (410), `resync_required` (410), `server_unavailable` (502), `offline_read_only` (503).
 
 ## 7. Frontend changes
 

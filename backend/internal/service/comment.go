@@ -21,17 +21,17 @@ const recentCommentLimit = 50
 
 type CommentRepository interface {
 	Insert(ctx context.Context, q database.DBTX, c model.Comment, now string) error
-	ListByTask(ctx context.Context, q database.DBTX, workspaceID, taskID string) ([]model.Comment, error)
-	Get(ctx context.Context, q database.DBTX, workspaceID, commentID string) (model.Comment, error)
+	ListByTask(ctx context.Context, q database.DBTX, workspaceID, taskID string, v model.Viewer) ([]model.Comment, error)
+	Get(ctx context.Context, q database.DBTX, workspaceID, commentID string, v model.Viewer) (model.Comment, error)
 	UpdateBody(ctx context.Context, q database.DBTX, workspaceID, commentID, body, now string) error
 	SoftDelete(ctx context.Context, q database.DBTX, workspaceID, commentID, now string) error
-	ListRecentByOthers(ctx context.Context, q database.DBTX, workspaceID, membershipID, since string, limit int) ([]model.RecentComment, error)
+	ListRecentByOthers(ctx context.Context, q database.DBTX, workspaceID, membershipID, since string, limit int, v model.Viewer) ([]model.RecentComment, error)
 }
 
 // CommentTaskLookup is the part of the task repository comments need: making
 // sure the commented task exists and is not deleted.
 type CommentTaskLookup interface {
-	Placement(ctx context.Context, q database.DBTX, workspaceID, taskID string) (planID, statusID string, err error)
+	Placement(ctx context.Context, q database.DBTX, workspaceID, taskID string, v model.Viewer) (planID, statusID string, err error)
 }
 
 type CommentService struct {
@@ -55,8 +55,8 @@ func normalizeCommentBody(body string) (string, error) {
 	return body, nil
 }
 
-func (s *CommentService) requireTask(ctx context.Context, q database.DBTX, workspaceID, taskID string) error {
-	if _, _, err := s.tasks.Placement(ctx, q, workspaceID, taskID); err != nil {
+func (s *CommentService) requireTask(ctx context.Context, q database.DBTX, session model.Session, taskID string) error {
+	if _, _, err := s.tasks.Placement(ctx, q, session.WorkspaceID, taskID, session.Viewer()); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("%w: task", ErrNotFound)
 		}
@@ -69,14 +69,14 @@ func (s *CommentService) requireTask(ctx context.Context, q database.DBTX, works
 // first, for the new-comment notifications.
 func (s *CommentService) Recent(ctx context.Context, session model.Session, since time.Time) ([]model.RecentComment, error) {
 	return s.comments.ListRecentByOthers(ctx, s.db, session.WorkspaceID, session.MembershipID,
-		since.UTC().Format(time.RFC3339), recentCommentLimit)
+		since.UTC().Format(time.RFC3339), recentCommentLimit, session.Viewer())
 }
 
 func (s *CommentService) List(ctx context.Context, session model.Session, taskID string) ([]model.Comment, error) {
-	if err := s.requireTask(ctx, s.db, session.WorkspaceID, taskID); err != nil {
+	if err := s.requireTask(ctx, s.db, session, taskID); err != nil {
 		return nil, err
 	}
-	return s.comments.ListByTask(ctx, s.db, session.WorkspaceID, taskID)
+	return s.comments.ListByTask(ctx, s.db, session.WorkspaceID, taskID, session.Viewer())
 }
 
 func (s *CommentService) Create(ctx context.Context, session model.Session, taskID, body string) (model.Comment, error) {
@@ -90,7 +90,7 @@ func (s *CommentService) Create(ctx context.Context, session model.Session, task
 
 	var comment model.Comment
 	err = database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
-		if err := s.requireTask(ctx, tx, session.WorkspaceID, taskID); err != nil {
+		if err := s.requireTask(ctx, tx, session, taskID); err != nil {
 			return err
 		}
 		id := model.NewID()
@@ -103,7 +103,7 @@ func (s *CommentService) Create(ctx context.Context, session model.Session, task
 		}, nowUTC()); err != nil {
 			return err
 		}
-		comment, err = s.comments.Get(ctx, tx, session.WorkspaceID, id)
+		comment, err = s.comments.Get(ctx, tx, session.WorkspaceID, id, session.Viewer())
 		return err
 	})
 	if err != nil {
@@ -114,7 +114,7 @@ func (s *CommentService) Create(ctx context.Context, session model.Session, task
 
 // authored loads a comment and checks that the session's member wrote it.
 func (s *CommentService) authored(ctx context.Context, q database.DBTX, session model.Session, commentID string) (model.Comment, error) {
-	comment, err := s.comments.Get(ctx, q, session.WorkspaceID, commentID)
+	comment, err := s.comments.Get(ctx, q, session.WorkspaceID, commentID, session.Viewer())
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return model.Comment{}, fmt.Errorf("%w: comment", ErrNotFound)

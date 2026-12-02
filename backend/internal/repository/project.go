@@ -15,9 +15,9 @@ func NewProjectRepository() *ProjectRepository {
 	return &ProjectRepository{}
 }
 
-func (*ProjectRepository) List(ctx context.Context, q database.DBTX, workspaceID string) ([]model.Project, error) {
+func (*ProjectRepository) List(ctx context.Context, q database.DBTX, workspaceID string, v model.Viewer) ([]model.Project, error) {
 	rows, err := q.QueryContext(ctx,
-		`SELECT p.id, p.name, p.description, p.icon, COALESCE(p.identifier, ''),
+		`SELECT p.id, p.name, p.description, p.icon, COALESCE(p.identifier, ''), p.restricted,
 			(SELECT COUNT(*) FROM tasks t
 				WHERE t.project_id = p.id
 				AND t.workspace_id = p.workspace_id
@@ -29,8 +29,9 @@ func (*ProjectRepository) List(ctx context.Context, q database.DBTX, workspaceID
 				AND t.completed_at IS NOT NULL)
 		 FROM projects p
 		 WHERE p.workspace_id = ? AND p.deleted_at IS NULL AND p.archived_at IS NULL
+		   AND `+visibleProject("p")+`
 		 ORDER BY p.created_at DESC, p.id DESC`,
-		workspaceID,
+		append([]any{workspaceID}, viewerArgs(v)...)...,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list projects: %w", err)
@@ -41,7 +42,7 @@ func (*ProjectRepository) List(ctx context.Context, q database.DBTX, workspaceID
 	for rows.Next() {
 		p := model.Project{WorkspaceID: workspaceID}
 		var description, icon sql.NullString
-		if err := rows.Scan(&p.ID, &p.Name, &description, &icon, &p.Identifier, &p.TaskCount, &p.DoneCount); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &description, &icon, &p.Identifier, &p.Restricted, &p.TaskCount, &p.DoneCount); err != nil {
 			return nil, fmt.Errorf("scan project: %w", err)
 		}
 		p.Description = description.String
@@ -131,11 +132,12 @@ func (*ProjectRepository) InsertStatus(ctx context.Context, q database.DBTX, s m
 	return nil
 }
 
-func (*ProjectRepository) Name(ctx context.Context, q database.DBTX, workspaceID, projectID string) (string, error) {
+func (*ProjectRepository) Name(ctx context.Context, q database.DBTX, workspaceID, projectID string, v model.Viewer) (string, error) {
 	var name string
 	err := q.QueryRowContext(ctx,
-		`SELECT name FROM projects WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`,
-		projectID, workspaceID,
+		`SELECT p.name FROM projects p
+		 WHERE p.id = ? AND p.workspace_id = ? AND p.deleted_at IS NULL AND `+visibleProject("p"),
+		append([]any{projectID, workspaceID}, viewerArgs(v)...)...,
 	).Scan(&name)
 	if err != nil {
 		return "", fmt.Errorf("project name: %w", err)
@@ -143,15 +145,17 @@ func (*ProjectRepository) Name(ctx context.Context, q database.DBTX, workspaceID
 	return name, nil
 }
 
-func (*ProjectRepository) DefaultPlanID(ctx context.Context, q database.DBTX, workspaceID, projectID string) (string, error) {
+func (*ProjectRepository) DefaultPlanID(ctx context.Context, q database.DBTX, workspaceID, projectID string, v model.Viewer) (string, error) {
 	var id string
 	err := q.QueryRowContext(ctx,
-		`SELECT id FROM plans
-		 WHERE workspace_id = ? AND project_id = ? AND team_id IS NULL
-		   AND deleted_at IS NULL AND archived_at IS NULL
-		 ORDER BY created_at, id
+		`SELECT pl.id FROM plans pl
+		 JOIN projects p ON p.id = pl.project_id AND p.workspace_id = pl.workspace_id
+		 WHERE pl.workspace_id = ? AND pl.project_id = ? AND pl.team_id IS NULL
+		   AND pl.deleted_at IS NULL AND pl.archived_at IS NULL
+		   AND `+visiblePlan("pl", "p")+`
+		 ORDER BY pl.created_at, pl.id
 		 LIMIT 1`,
-		workspaceID, projectID,
+		append([]any{workspaceID, projectID}, planArgs(v)...)...,
 	).Scan(&id)
 	if err != nil {
 		return "", fmt.Errorf("default plan: %w", err)
@@ -159,13 +163,15 @@ func (*ProjectRepository) DefaultPlanID(ctx context.Context, q database.DBTX, wo
 	return id, nil
 }
 
-func (*ProjectRepository) PlanID(ctx context.Context, q database.DBTX, workspaceID, projectID, planID string) (string, error) {
+func (*ProjectRepository) PlanID(ctx context.Context, q database.DBTX, workspaceID, projectID, planID string, v model.Viewer) (string, error) {
 	var id string
 	err := q.QueryRowContext(ctx,
-		`SELECT id FROM plans
-		 WHERE id = ? AND workspace_id = ? AND project_id = ?
-		   AND deleted_at IS NULL AND archived_at IS NULL`,
-		planID, workspaceID, projectID,
+		`SELECT pl.id FROM plans pl
+		 JOIN projects p ON p.id = pl.project_id AND p.workspace_id = pl.workspace_id
+		 WHERE pl.id = ? AND pl.workspace_id = ? AND pl.project_id = ?
+		   AND pl.deleted_at IS NULL AND pl.archived_at IS NULL
+		   AND `+visiblePlan("pl", "p"),
+		append([]any{planID, workspaceID, projectID}, planArgs(v)...)...,
 	).Scan(&id)
 	if err != nil {
 		return "", fmt.Errorf("plan: %w", err)
@@ -173,11 +179,11 @@ func (*ProjectRepository) PlanID(ctx context.Context, q database.DBTX, workspace
 	return id, nil
 }
 
-func (*ProjectRepository) Get(ctx context.Context, q database.DBTX, workspaceID, projectID string) (model.Project, error) {
+func (*ProjectRepository) Get(ctx context.Context, q database.DBTX, workspaceID, projectID string, v model.Viewer) (model.Project, error) {
 	p := model.Project{ID: projectID, WorkspaceID: workspaceID}
 	var description, icon sql.NullString
 	err := q.QueryRowContext(ctx,
-		`SELECT p.name, p.description, p.icon, COALESCE(p.identifier, ''),
+		`SELECT p.name, p.description, p.icon, COALESCE(p.identifier, ''), p.restricted,
 			(SELECT COUNT(*) FROM tasks t
 				WHERE t.project_id = p.id
 				AND t.workspace_id = p.workspace_id
@@ -188,9 +194,9 @@ func (*ProjectRepository) Get(ctx context.Context, q database.DBTX, workspaceID,
 				AND t.deleted_at IS NULL
 				AND t.completed_at IS NOT NULL)
 		 FROM projects p
-		 WHERE p.id = ? AND p.workspace_id = ? AND p.deleted_at IS NULL`,
-		projectID, workspaceID,
-	).Scan(&p.Name, &description, &icon, &p.Identifier, &p.TaskCount, &p.DoneCount)
+		 WHERE p.id = ? AND p.workspace_id = ? AND p.deleted_at IS NULL AND `+visibleProject("p"),
+		append([]any{projectID, workspaceID}, viewerArgs(v)...)...,
+	).Scan(&p.Name, &description, &icon, &p.Identifier, &p.Restricted, &p.TaskCount, &p.DoneCount)
 	if err != nil {
 		return model.Project{}, fmt.Errorf("get project: %w", err)
 	}
@@ -199,9 +205,9 @@ func (*ProjectRepository) Get(ctx context.Context, q database.DBTX, workspaceID,
 	return p, nil
 }
 
-func (*ProjectRepository) ListPlans(ctx context.Context, q database.DBTX, workspace_id, project_id string) ([]model.Plan, error) {
+func (*ProjectRepository) ListPlans(ctx context.Context, q database.DBTX, workspace_id, project_id string, v model.Viewer) ([]model.Plan, error) {
 	rows, err := q.QueryContext(ctx,
-		`SELECT pl.id, pl.team_id, tm.name, pl.name, pl.description, pl.icon,
+		`SELECT pl.id, pl.team_id, tm.name, pl.name, pl.description, pl.icon, pl.restricted,
 			(SELECT COUNT(*) FROM tasks t
 				WHERE t.plan_id = pl.id
 				AND t.workspace_id = pl.workspace_id
@@ -212,11 +218,13 @@ func (*ProjectRepository) ListPlans(ctx context.Context, q database.DBTX, worksp
 				AND t.deleted_at IS NULL
 				AND t.completed_at IS NOT NULL)
 			 FROM plans pl
+			 JOIN projects p ON p.id = pl.project_id AND p.workspace_id = pl.workspace_id
 			 LEFT JOIN teams tm ON tm.id = pl.team_id AND tm.workspace_id = pl.workspace_id
 			 WHERE pl.workspace_id = ? AND pl.project_id = ?
 				AND pl.deleted_at IS NULL AND pl.archived_at IS NULL
+				AND `+visiblePlan("pl", "p")+`
 			 ORDER BY pl.created_at, pl.id`,
-		workspace_id, project_id,
+		append([]any{workspace_id, project_id}, planArgs(v)...)...,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list plans: %w", err)
@@ -227,7 +235,7 @@ func (*ProjectRepository) ListPlans(ctx context.Context, q database.DBTX, worksp
 	for rows.Next() {
 		pl := model.Plan{WorkspaceID: workspace_id, ProjectID: project_id}
 		var teamID, teamName, description, icon sql.NullString
-		if err := rows.Scan(&pl.ID, &teamID, &teamName, &pl.Name, &description, &icon, &pl.TaskCount, &pl.DoneCount); err != nil {
+		if err := rows.Scan(&pl.ID, &teamID, &teamName, &pl.Name, &description, &icon, &pl.Restricted, &pl.TaskCount, &pl.DoneCount); err != nil {
 			return nil, fmt.Errorf("scan plan: %w", err)
 		}
 		pl.TeamID = teamID.String
@@ -262,11 +270,11 @@ func (*ProjectRepository) PlanNameExists(ctx context.Context, q database.DBTX, w
 
 // GetPlan returns a non-deleted, non-archived plan of the project together
 // with its task and done-task counts.
-func (*ProjectRepository) GetPlan(ctx context.Context, q database.DBTX, workspaceID, projectID, planID string) (model.Plan, error) {
+func (*ProjectRepository) GetPlan(ctx context.Context, q database.DBTX, workspaceID, projectID, planID string, v model.Viewer) (model.Plan, error) {
 	pl := model.Plan{ID: planID, WorkspaceID: workspaceID, ProjectID: projectID}
 	var teamID, teamName, description, icon sql.NullString
 	err := q.QueryRowContext(ctx,
-		`SELECT pl.team_id, tm.name, pl.name, pl.description, pl.icon,
+		`SELECT pl.team_id, tm.name, pl.name, pl.description, pl.icon, pl.restricted,
 			(SELECT COUNT(*) FROM tasks t
 				WHERE t.plan_id = pl.id
 				AND t.workspace_id = pl.workspace_id
@@ -277,11 +285,13 @@ func (*ProjectRepository) GetPlan(ctx context.Context, q database.DBTX, workspac
 				AND t.deleted_at IS NULL
 				AND t.completed_at IS NOT NULL)
 		 FROM plans pl
+		 JOIN projects p ON p.id = pl.project_id AND p.workspace_id = pl.workspace_id
 		 LEFT JOIN teams tm ON tm.id = pl.team_id AND tm.workspace_id = pl.workspace_id
 		 WHERE pl.id = ? AND pl.workspace_id = ? AND pl.project_id = ?
-		   AND pl.deleted_at IS NULL AND pl.archived_at IS NULL`,
-		planID, workspaceID, projectID,
-	).Scan(&teamID, &teamName, &pl.Name, &description, &icon, &pl.TaskCount, &pl.DoneCount)
+		   AND pl.deleted_at IS NULL AND pl.archived_at IS NULL
+		   AND `+visiblePlan("pl", "p"),
+		append([]any{planID, workspaceID, projectID}, planArgs(v)...)...,
+	).Scan(&teamID, &teamName, &pl.Name, &description, &icon, &pl.Restricted, &pl.TaskCount, &pl.DoneCount)
 	if err != nil {
 		return model.Plan{}, fmt.Errorf("get plan: %w", err)
 	}
@@ -292,12 +302,15 @@ func (*ProjectRepository) GetPlan(ctx context.Context, q database.DBTX, workspac
 	return pl, nil
 }
 
-func (*ProjectRepository) ListStatuses(ctx context.Context, q database.DBTX, workspaceID, planID string) ([]model.Status, error) {
+func (*ProjectRepository) ListStatuses(ctx context.Context, q database.DBTX, workspaceID, planID string, v model.Viewer) ([]model.Status, error) {
 	rows, err := q.QueryContext(ctx,
-		`SELECT id, title, description, color, category, position FROM statuses
-		 WHERE workspace_id = ? AND plan_id = ? AND deleted_at IS NULL
-		 ORDER BY position, id`,
-		workspaceID, planID,
+		`SELECT s.id, s.title, s.description, s.color, s.category, s.position FROM statuses s
+		 JOIN plans pl ON pl.id = s.plan_id AND pl.workspace_id = s.workspace_id
+		 JOIN projects p ON p.id = pl.project_id AND p.workspace_id = pl.workspace_id
+		 WHERE s.workspace_id = ? AND s.plan_id = ? AND s.deleted_at IS NULL
+		   AND `+visiblePlan("pl", "p")+`
+		 ORDER BY s.position, s.id`,
+		append([]any{workspaceID, planID}, planArgs(v)...)...,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list statuses: %w", err)

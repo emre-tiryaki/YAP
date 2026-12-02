@@ -179,7 +179,7 @@ func TestNewPlansUseDefaultStatusNames(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}
-	mainPlan, err := env.projectRepo.DefaultPlanID(ctx, env.db, env.session.WorkspaceID, project.ID)
+	mainPlan, err := env.projectRepo.DefaultPlanID(ctx, env.db, env.session.WorkspaceID, project.ID, model.Viewer{Bypass: true})
 	if err != nil {
 		t.Fatal(err)
 	}

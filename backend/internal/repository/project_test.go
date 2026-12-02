@@ -25,7 +25,7 @@ func TestProjectInsertAndList(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := repo.List(ctx, db, s.WorkspaceID)
+	got, err := repo.List(ctx, db, s.WorkspaceID, model.Viewer{Bypass: true})
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
 	}
@@ -49,7 +49,7 @@ func TestProjectListEmptyIsNonNil(t *testing.T) {
 	db := newTestDB(t)
 	s := seedWorkspace(t, db, "owner")
 
-	got, err := NewProjectRepository().List(context.Background(), db, s.WorkspaceID)
+	got, err := NewProjectRepository().List(context.Background(), db, s.WorkspaceID, model.Viewer{Bypass: true})
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
 	}
@@ -73,7 +73,7 @@ func TestProjectListFilters(t *testing.T) {
 	mustExec(t, db, `UPDATE projects SET deleted_at = ? WHERE id = ?`, baseNow, deleted.ID)
 	mustExec(t, db, `UPDATE projects SET archived_at = ? WHERE id = ?`, baseNow, archived.ID)
 
-	got, err := repo.List(ctx, db, a.WorkspaceID)
+	got, err := repo.List(ctx, db, a.WorkspaceID, model.Viewer{Bypass: true})
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
 	}
@@ -102,7 +102,7 @@ func TestProjectListTaskCount(t *testing.T) {
 	finished := seedTask(t, db, s, second, secondStatuses[model.StatusToDo], "finished", "a3", nil)
 	mustExec(t, db, `UPDATE tasks SET completed_at = ? WHERE id = ?`, baseNow, finished.ID)
 
-	got, err := repo.List(ctx, db, s.WorkspaceID)
+	got, err := repo.List(ctx, db, s.WorkspaceID, model.Viewer{Bypass: true})
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
 	}
@@ -115,7 +115,7 @@ func TestProjectListTaskCount(t *testing.T) {
 	if done[p.ID] != 1 || done[empty.ID] != 0 {
 		t.Errorf("DoneCount = %d / %d, want 1 / 0", done[p.ID], done[empty.ID])
 	}
-	one, err := repo.Get(ctx, db, s.WorkspaceID, p.ID)
+	one, err := repo.Get(ctx, db, s.WorkspaceID, p.ID, model.Viewer{Bypass: true})
 	if err != nil || one.DoneCount != 1 {
 		t.Errorf("Get() DoneCount = %d, err = %v, want 1", one.DoneCount, err)
 	}
@@ -305,7 +305,7 @@ func TestProjectName(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := repo.Name(ctx, db, tt.workspaceID, tt.projectID)
+			got, err := repo.Name(ctx, db, tt.workspaceID, tt.projectID, model.Viewer{Bypass: true})
 			if tt.wantNoRows {
 				if !errors.Is(err, sql.ErrNoRows) {
 					t.Fatalf("Name() error = %v, want sql.ErrNoRows", err)
@@ -337,7 +337,7 @@ func TestProjectDefaultPlanID(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := repo.DefaultPlanID(ctx, db, a.WorkspaceID, p.ID); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := repo.DefaultPlanID(ctx, db, a.WorkspaceID, p.ID, model.Viewer{Bypass: true}); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("DefaultPlanID() with only a team plan error = %v, want sql.ErrNoRows", err)
 	}
 
@@ -350,7 +350,7 @@ func TestProjectDefaultPlanID(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := repo.DefaultPlanID(ctx, db, a.WorkspaceID, p.ID)
+	got, err := repo.DefaultPlanID(ctx, db, a.WorkspaceID, p.ID, model.Viewer{Bypass: true})
 	if err != nil {
 		t.Fatalf("DefaultPlanID() error = %v", err)
 	}
@@ -359,7 +359,7 @@ func TestProjectDefaultPlanID(t *testing.T) {
 	}
 
 	mustExec(t, db, `UPDATE plans SET archived_at = ? WHERE id = ?`, baseNow, earliest.ID)
-	got, err = repo.DefaultPlanID(ctx, db, a.WorkspaceID, p.ID)
+	got, err = repo.DefaultPlanID(ctx, db, a.WorkspaceID, p.ID, model.Viewer{Bypass: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,11 +368,11 @@ func TestProjectDefaultPlanID(t *testing.T) {
 	}
 
 	mustExec(t, db, `UPDATE plans SET deleted_at = ? WHERE id = ?`, baseNow, later.ID)
-	if _, err := repo.DefaultPlanID(ctx, db, a.WorkspaceID, p.ID); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := repo.DefaultPlanID(ctx, db, a.WorkspaceID, p.ID, model.Viewer{Bypass: true}); !errors.Is(err, sql.ErrNoRows) {
 		t.Errorf("DefaultPlanID() after deleting all error = %v, want sql.ErrNoRows", err)
 	}
 
-	if _, err := repo.DefaultPlanID(ctx, db, b.WorkspaceID, p.ID); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := repo.DefaultPlanID(ctx, db, b.WorkspaceID, p.ID, model.Viewer{Bypass: true}); !errors.Is(err, sql.ErrNoRows) {
 		t.Errorf("DefaultPlanID() other workspace error = %v, want sql.ErrNoRows", err)
 	}
 }
@@ -408,7 +408,7 @@ func TestProjectPlanID(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := repo.PlanID(ctx, db, tt.workspaceID, tt.projectID, tt.planID)
+			got, err := repo.PlanID(ctx, db, tt.workspaceID, tt.projectID, tt.planID, model.Viewer{Bypass: true})
 			if tt.wantNoRows {
 				if !errors.Is(err, sql.ErrNoRows) {
 					t.Fatalf("PlanID() error = %v, want sql.ErrNoRows", err)
@@ -464,7 +464,7 @@ func TestProjectGet(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := repo.Get(ctx, db, tt.workspaceID, tt.projectID)
+			got, err := repo.Get(ctx, db, tt.workspaceID, tt.projectID, model.Viewer{Bypass: true})
 			if tt.wantNoRows {
 				if !errors.Is(err, sql.ErrNoRows) {
 					t.Fatalf("Get() error = %v, want sql.ErrNoRows", err)
@@ -522,7 +522,7 @@ func TestProjectListPlans(t *testing.T) {
 	gone := seedTask(t, db, a, first, statuses[model.StatusToDo], "gone", "a2", nil)
 	mustExec(t, db, `UPDATE tasks SET deleted_at = ? WHERE id = ?`, baseNow, gone.ID)
 
-	got, err := repo.ListPlans(ctx, db, a.WorkspaceID, p.ID)
+	got, err := repo.ListPlans(ctx, db, a.WorkspaceID, p.ID, model.Viewer{Bypass: true})
 	if err != nil {
 		t.Fatalf("ListPlans() error = %v", err)
 	}
@@ -541,7 +541,7 @@ func TestProjectListPlans(t *testing.T) {
 		}
 	}
 
-	foreign, err := repo.ListPlans(ctx, db, b.WorkspaceID, p.ID)
+	foreign, err := repo.ListPlans(ctx, db, b.WorkspaceID, p.ID, model.Viewer{Bypass: true})
 	if err != nil {
 		t.Fatalf("ListPlans() other workspace error = %v", err)
 	}

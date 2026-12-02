@@ -76,7 +76,10 @@ func (*SessionRepository) PersonalSession(ctx context.Context, q database.DBTX, 
 	if err != nil {
 		return model.Session{}, fmt.Errorf("personal session: %w", err)
 	}
-	return withPermissions(s, perms)
+	if s, err = withPermissions(s, perms); err != nil {
+		return model.Session{}, err
+	}
+	return withTeams(ctx, q, s)
 }
 
 // SessionForWorkspace returns the user's session in a live workspace; sql.ErrNoRows
@@ -96,7 +99,33 @@ func (*SessionRepository) SessionForWorkspace(ctx context.Context, q database.DB
 	if err != nil {
 		return model.Session{}, fmt.Errorf("session for workspace: %w", err)
 	}
-	return withPermissions(s, perms)
+	if s, err = withPermissions(s, perms); err != nil {
+		return model.Session{}, err
+	}
+	return withTeams(ctx, q, s)
+}
+
+// withTeams loads the live teams of the session's membership.
+func withTeams(ctx context.Context, q database.DBTX, s model.Session) (model.Session, error) {
+	rows, err := q.QueryContext(ctx,
+		`SELECT tm.team_id FROM team_members tm
+		 JOIN teams t ON t.id = tm.team_id AND t.workspace_id = tm.workspace_id AND t.deleted_at IS NULL
+		 WHERE tm.membership_id = ? AND tm.workspace_id = ? AND tm.removed_at IS NULL
+		 ORDER BY tm.team_id`,
+		s.MembershipID, s.WorkspaceID)
+	if err != nil {
+		return model.Session{}, fmt.Errorf("session teams: %w", err)
+	}
+	defer rows.Close()
+	s.TeamIDs = []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return model.Session{}, fmt.Errorf("scan team: %w", err)
+		}
+		s.TeamIDs = append(s.TeamIDs, id)
+	}
+	return s, rows.Err()
 }
 
 func withPermissions(s model.Session, perms string) (model.Session, error) {

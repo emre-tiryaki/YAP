@@ -17,9 +17,9 @@ import (
 const maxLabelNameRunes = 50
 
 type LabelRepository interface {
-	List(ctx context.Context, q database.DBTX, workspaceID, projectID string) ([]model.Label, error)
+	List(ctx context.Context, q database.DBTX, workspaceID, projectID string, v model.Viewer) ([]model.Label, error)
 	Insert(ctx context.Context, q database.DBTX, l model.Label, now string) error
-	Get(ctx context.Context, q database.DBTX, workspaceID, labelID string) (model.Label, error)
+	Get(ctx context.Context, q database.DBTX, workspaceID, labelID string, v model.Viewer) (model.Label, error)
 	LastPosition(ctx context.Context, q database.DBTX, workspaceID, projectID string) (string, error)
 	NameTaken(ctx context.Context, q database.DBTX, workspaceID, projectID, name, excludeLabelID string) (bool, error)
 	Update(ctx context.Context, q database.DBTX, workspaceID, labelID, name, color, now string) error
@@ -61,10 +61,10 @@ func normalizeLabelName(raw string) (string, error) {
 
 // List returns the labels of a project in display order.
 func (s *LabelService) List(ctx context.Context, session model.Session, projectID string) ([]model.Label, error) {
-	if err := s.requireProject(ctx, s.db, session.WorkspaceID, projectID); err != nil {
+	if err := s.requireProject(ctx, s.db, session, projectID); err != nil {
 		return nil, err
 	}
-	return s.labels.List(ctx, s.db, session.WorkspaceID, projectID)
+	return s.labels.List(ctx, s.db, session.WorkspaceID, projectID, session.Viewer())
 }
 
 // Create adds a label at the end of the project's labels. The name is unique
@@ -83,7 +83,7 @@ func (s *LabelService) Create(ctx context.Context, session model.Session, projec
 
 	label := model.Label{ID: model.NewID(), WorkspaceID: session.WorkspaceID, ProjectID: projectID, Name: name, Color: in.Color}
 	err = database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
-		if err := s.requireProject(ctx, tx, session.WorkspaceID, projectID); err != nil {
+		if err := s.requireProject(ctx, tx, session, projectID); err != nil {
 			return err
 		}
 		if taken, err := s.labels.NameTaken(ctx, tx, session.WorkspaceID, projectID, name, ""); err != nil {
@@ -126,7 +126,7 @@ func (s *LabelService) Update(ctx context.Context, session model.Session, labelI
 	var label model.Label
 	err := database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
 		var err error
-		if label, err = s.getLabel(ctx, tx, session.WorkspaceID, labelID); err != nil {
+		if label, err = s.getLabel(ctx, tx, session, labelID); err != nil {
 			return err
 		}
 		if in.Name != nil && name != label.Name {
@@ -154,15 +154,15 @@ func (s *LabelService) Delete(ctx context.Context, session model.Session, labelI
 		return err
 	}
 	return database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
-		if _, err := s.getLabel(ctx, tx, session.WorkspaceID, labelID); err != nil {
+		if _, err := s.getLabel(ctx, tx, session, labelID); err != nil {
 			return err
 		}
 		return s.labels.SoftDelete(ctx, tx, session.WorkspaceID, labelID, nowUTC())
 	})
 }
 
-func (s *LabelService) getLabel(ctx context.Context, q database.DBTX, workspaceID, labelID string) (model.Label, error) {
-	label, err := s.labels.Get(ctx, q, workspaceID, labelID)
+func (s *LabelService) getLabel(ctx context.Context, q database.DBTX, session model.Session, labelID string) (model.Label, error) {
+	label, err := s.labels.Get(ctx, q, session.WorkspaceID, labelID, session.Viewer())
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return model.Label{}, fmt.Errorf("%w: label", ErrNotFound)
@@ -172,8 +172,8 @@ func (s *LabelService) getLabel(ctx context.Context, q database.DBTX, workspaceI
 	return label, nil
 }
 
-func (s *LabelService) requireProject(ctx context.Context, q database.DBTX, workspaceID, projectID string) error {
-	if _, err := s.projects.Name(ctx, q, workspaceID, projectID); err != nil {
+func (s *LabelService) requireProject(ctx context.Context, q database.DBTX, session model.Session, projectID string) error {
+	if _, err := s.projects.Name(ctx, q, session.WorkspaceID, projectID, session.Viewer()); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("%w: project", ErrNotFound)
 		}

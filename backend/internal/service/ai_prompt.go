@@ -32,9 +32,9 @@ const (
 )
 
 type aiTaskSource interface {
-	Get(ctx context.Context, q database.DBTX, workspaceID, taskID string) (model.Task, error)
-	ListByPlan(ctx context.Context, q database.DBTX, workspaceID, planID string) ([]model.Task, error)
-	ListSubtasks(ctx context.Context, q database.DBTX, workspaceID, parentID string) ([]model.Task, error)
+	Get(ctx context.Context, q database.DBTX, workspaceID, taskID string, v model.Viewer) (model.Task, error)
+	ListByPlan(ctx context.Context, q database.DBTX, workspaceID, planID string, v model.Viewer) ([]model.Task, error)
+	ListSubtasks(ctx context.Context, q database.DBTX, workspaceID, parentID string, v model.Viewer) ([]model.Task, error)
 	LabelIDsByTask(ctx context.Context, q database.DBTX, workspaceID string, taskIDs []string) (map[string][]string, error)
 }
 
@@ -44,14 +44,14 @@ type aiActivitySource interface {
 }
 
 type aiCommentSource interface {
-	ListByTask(ctx context.Context, q database.DBTX, workspaceID, taskID string) ([]model.Comment, error)
+	ListByTask(ctx context.Context, q database.DBTX, workspaceID, taskID string, v model.Viewer) ([]model.Comment, error)
 }
 
 type aiProjectSource interface {
-	Get(ctx context.Context, q database.DBTX, workspaceID, projectID string) (model.Project, error)
-	GetPlan(ctx context.Context, q database.DBTX, workspaceID, projectID, planID string) (model.Plan, error)
-	ListPlans(ctx context.Context, q database.DBTX, workspaceID, projectID string) ([]model.Plan, error)
-	ListStatuses(ctx context.Context, q database.DBTX, workspaceID, planID string) ([]model.Status, error)
+	Get(ctx context.Context, q database.DBTX, workspaceID, projectID string, v model.Viewer) (model.Project, error)
+	GetPlan(ctx context.Context, q database.DBTX, workspaceID, projectID, planID string, v model.Viewer) (model.Plan, error)
+	ListPlans(ctx context.Context, q database.DBTX, workspaceID, projectID string, v model.Viewer) ([]model.Plan, error)
+	ListStatuses(ctx context.Context, q database.DBTX, workspaceID, planID string, v model.Viewer) ([]model.Status, error)
 }
 
 type aiResourceSource interface {
@@ -274,15 +274,15 @@ func firstRunes(s string, n int) string {
 
 func (p *aiPrompt) renderTask(ctx context.Context, session model.Session, id string) (rendered, error) {
 	ws := session.WorkspaceID
-	t, err := p.src.Tasks.Get(ctx, p.db, ws, id)
+	t, err := p.src.Tasks.Get(ctx, p.db, ws, id, session.Viewer())
 	if err != nil {
 		return rendered{}, err
 	}
-	project, err := p.src.Projects.Get(ctx, p.db, ws, t.ProjectID)
+	project, err := p.src.Projects.Get(ctx, p.db, ws, t.ProjectID, session.Viewer())
 	if err != nil {
 		return rendered{}, err
 	}
-	plan, err := p.src.Projects.GetPlan(ctx, p.db, ws, t.ProjectID, t.PlanID)
+	plan, err := p.src.Projects.GetPlan(ctx, p.db, ws, t.ProjectID, t.PlanID, session.Viewer())
 	if err != nil {
 		return rendered{}, err
 	}
@@ -322,7 +322,7 @@ func (p *aiPrompt) renderTask(ctx context.Context, session model.Session, id str
 	if strings.TrimSpace(t.Description) != "" {
 		lines = append(lines, "Description:", strings.TrimSpace(t.Description))
 	}
-	subs, err := p.src.Tasks.ListSubtasks(ctx, p.db, ws, t.ID)
+	subs, err := p.src.Tasks.ListSubtasks(ctx, p.db, ws, t.ID, session.Viewer())
 	if err != nil {
 		return rendered{}, err
 	}
@@ -336,7 +336,7 @@ func (p *aiPrompt) renderTask(ctx context.Context, session model.Session, id str
 			lines = append(lines, joinNonEmpty(" ", "-", box, taskKey(project.Identifier, s.Number), s.Title))
 		}
 	}
-	comments, err := p.src.Comments.ListByTask(ctx, p.db, ws, t.ID)
+	comments, err := p.src.Comments.ListByTask(ctx, p.db, ws, t.ID, session.Viewer())
 	if err != nil {
 		return rendered{}, err
 	}
@@ -374,8 +374,8 @@ func ifSet(prefix, v string) string {
 
 // planLines lists the tasks of a plan grouped by status; subtasks are
 // indented.
-func (p *aiPrompt) planLines(ctx context.Context, ws string, project model.Project, planID string) ([]string, error) {
-	statuses, err := p.src.Projects.ListStatuses(ctx, p.db, ws, planID)
+func (p *aiPrompt) planLines(ctx context.Context, ws string, v model.Viewer, project model.Project, planID string) ([]string, error) {
+	statuses, err := p.src.Projects.ListStatuses(ctx, p.db, ws, planID, v)
 	if err != nil {
 		return nil, err
 	}
@@ -383,7 +383,7 @@ func (p *aiPrompt) planLines(ctx context.Context, ws string, project model.Proje
 	for _, s := range statuses {
 		titles[s.ID] = s.Title
 	}
-	tasks, err := p.src.Tasks.ListByPlan(ctx, p.db, ws, planID)
+	tasks, err := p.src.Tasks.ListByPlan(ctx, p.db, ws, planID, v)
 	if err != nil {
 		return nil, err
 	}
@@ -402,7 +402,7 @@ func (p *aiPrompt) planLines(ctx context.Context, ws string, project model.Proje
 		if t.SubtaskCount == 0 {
 			continue
 		}
-		subs, err := p.src.Tasks.ListSubtasks(ctx, p.db, ws, t.ID)
+		subs, err := p.src.Tasks.ListSubtasks(ctx, p.db, ws, t.ID, v)
 		if err != nil {
 			return nil, err
 		}
@@ -423,15 +423,15 @@ func (p *aiPrompt) renderPlan(ctx context.Context, session model.Session, id str
 	if !ok {
 		return rendered{}, ErrNotFound
 	}
-	project, err := p.src.Projects.Get(ctx, p.db, ws, projectID)
+	project, err := p.src.Projects.Get(ctx, p.db, ws, projectID, session.Viewer())
 	if err != nil {
 		return rendered{}, err
 	}
-	plan, err := p.src.Projects.GetPlan(ctx, p.db, ws, projectID, id)
+	plan, err := p.src.Projects.GetPlan(ctx, p.db, ws, projectID, id, session.Viewer())
 	if err != nil {
 		return rendered{}, err
 	}
-	lines, err := p.planLines(ctx, ws, project, id)
+	lines, err := p.planLines(ctx, ws, session.Viewer(), project, id)
 	if err != nil {
 		return rendered{}, err
 	}
@@ -441,18 +441,18 @@ func (p *aiPrompt) renderPlan(ctx context.Context, session model.Session, id str
 
 func (p *aiPrompt) renderProject(ctx context.Context, session model.Session, id string) (rendered, error) {
 	ws := session.WorkspaceID
-	project, err := p.src.Projects.Get(ctx, p.db, ws, id)
+	project, err := p.src.Projects.Get(ctx, p.db, ws, id, session.Viewer())
 	if err != nil {
 		return rendered{}, err
 	}
-	plans, err := p.src.Projects.ListPlans(ctx, p.db, ws, id)
+	plans, err := p.src.Projects.ListPlans(ctx, p.db, ws, id, session.Viewer())
 	if err != nil {
 		return rendered{}, err
 	}
 	var lines []string
 	for _, pl := range plans {
 		lines = append(lines, "## Plan: "+pl.Name)
-		body, err := p.planLines(ctx, ws, project, pl.ID)
+		body, err := p.planLines(ctx, ws, session.Viewer(), project, pl.ID)
 		if err != nil {
 			return rendered{}, err
 		}
@@ -540,11 +540,11 @@ func (p *aiPrompt) target(ctx context.Context, session model.Session, kind model
 	}
 	switch kind {
 	case model.AIAttachTask:
-		t, err := p.src.Tasks.Get(ctx, p.db, ws, targetID)
+		t, err := p.src.Tasks.Get(ctx, p.db, ws, targetID, session.Viewer())
 		if err != nil {
 			return "", notFound(err, "task")
 		}
-		project, err := p.src.Projects.Get(ctx, p.db, ws, t.ProjectID)
+		project, err := p.src.Projects.Get(ctx, p.db, ws, t.ProjectID, session.Viewer())
 		if err != nil {
 			return "", notFound(err, "task")
 		}
@@ -558,17 +558,17 @@ func (p *aiPrompt) target(ctx context.Context, session model.Session, kind model
 		if !ok {
 			return "", fmt.Errorf("%w: plan", ErrNotFound)
 		}
-		project, err := p.src.Projects.Get(ctx, p.db, ws, projectID)
+		project, err := p.src.Projects.Get(ctx, p.db, ws, projectID, session.Viewer())
 		if err != nil {
 			return "", notFound(err, "plan")
 		}
-		plan, err := p.src.Projects.GetPlan(ctx, p.db, ws, projectID, targetID)
+		plan, err := p.src.Projects.GetPlan(ctx, p.db, ws, projectID, targetID, session.Viewer())
 		if err != nil {
 			return "", notFound(err, "plan")
 		}
 		return project.Name + " / " + plan.Name, nil
 	case model.AIAttachProject:
-		project, err := p.src.Projects.Get(ctx, p.db, ws, targetID)
+		project, err := p.src.Projects.Get(ctx, p.db, ws, targetID, session.Viewer())
 		if err != nil {
 			return "", notFound(err, "project")
 		}
