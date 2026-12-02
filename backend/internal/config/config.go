@@ -18,6 +18,9 @@ type Config struct {
 	// GitHubClientID is the OAuth app used to connect GitHub accounts;
 	// empty turns the GitHub features off.
 	GitHubClientID string
+	// OpenBrowser opens the UI after start: on with YAP_OPEN_BROWSER=1 or
+	// when no .env exists.
+	OpenBrowser bool
 }
 
 func Load() (Config, error) {
@@ -25,13 +28,19 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	defaultDB := "./app.db"
+	openBrowser := os.Getenv("YAP_OPEN_BROWSER") == "1"
 	if path, ok := findUp(".env"); ok {
 		if err := godotenv.Load(path); err != nil {
 			return Config{}, fmt.Errorf("load %s: %w", path, err)
 		}
 		baseDir = filepath.Dir(path)
+	} else if dir, err := os.UserConfigDir(); err == nil {
+		// No .env: a downloaded binary, not a dev checkout.
+		defaultDB = filepath.Join(dir, "yap", "yap.db")
+		openBrowser = true
 	}
-	dbPath := resolve(baseDir, getenv("DB_PATH", "./app.db"))
+	dbPath := resolve(baseDir, getenv("DB_PATH", defaultDB))
 	resourcesPath := filepath.Join(filepath.Dir(dbPath), "resources")
 	if v := os.Getenv("RESOURCES_PATH"); v != "" {
 		resourcesPath = resolve(baseDir, v)
@@ -42,6 +51,7 @@ func Load() (Config, error) {
 		Port:           getenv("BACKEND_PORT", "8080"),
 		DisplayName:    getenv("DISPLAY_NAME", defaultDisplayName()),
 		GitHubClientID: os.Getenv("GITHUB_CLIENT_ID"),
+		OpenBrowser:    openBrowser,
 	}, nil
 }
 

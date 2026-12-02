@@ -3,7 +3,7 @@ SHELL := /bin/bash
 -include .env
 BACKEND_PORT ?= 8080
 
-.PHONY: dev test
+.PHONY: dev test build
 
 dev:
 	@trap 'kill 0' EXIT INT TERM; \
@@ -18,3 +18,9 @@ dev:
 test:
 	cd backend && go test -race ./...
 	cd apps/web && bun run test
+
+build:
+	cd apps/web && bun install --frozen-lockfile && bun run build
+	mkdir -p backend/internal/webui/dist
+	cp -r apps/web/dist/. backend/internal/webui/dist/
+	cd backend && go build -o ../bin/yap ./cmd/backend

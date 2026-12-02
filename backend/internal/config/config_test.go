@@ -49,16 +49,24 @@ func TestLoadDefaultsWithoutEnvFile(t *testing.T) {
 	// never picked up.
 	write(t, filepath.Join(dir, ".git", "HEAD"), "")
 	isolate(t, dir)
+	cfgDir := filepath.Join(dir, "cfg")
+	t.Setenv("XDG_CONFIG_HOME", cfgDir)
+	t.Setenv("HOME", dir) // macOS fallback
+	t.Setenv("AppData", cfgDir)
 
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if cfg.DBPath != filepath.Join(dir, "app.db") {
+	want, _ := os.UserConfigDir()
+	if cfg.DBPath != filepath.Join(want, "yap", "yap.db") {
 		t.Errorf("DBPath = %q", cfg.DBPath)
 	}
-	if cfg.ResourcesPath != filepath.Join(dir, "resources") {
+	if cfg.ResourcesPath != filepath.Join(want, "yap", "resources") {
 		t.Errorf("ResourcesPath = %q", cfg.ResourcesPath)
+	}
+	if !cfg.OpenBrowser {
+		t.Error("OpenBrowser = false, want true without .env")
 	}
 	if cfg.Port != "8080" || cfg.DisplayName == "" || cfg.GitHubClientID != "" {
 		t.Errorf("cfg = %+v", cfg)

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"net"
 	"net/http"
 	"os/signal"
 	"syscall"
@@ -18,6 +19,7 @@ import (
 	"github.com/emre-tiryaki/YAP/backend/internal/secrets"
 	"github.com/emre-tiryaki/YAP/backend/internal/service"
 	"github.com/emre-tiryaki/YAP/backend/internal/storage"
+	"github.com/emre-tiryaki/YAP/backend/internal/webui"
 )
 
 func main() {
@@ -101,6 +103,8 @@ func main() {
 	handler.NewAccountHandler(session, accountSvc).Register(mux)
 	handler.NewSearchHandler(session, service.NewSearchService(db, repository.NewSearchRepository())).Register(mux)
 
+	mux.Handle("/", webui.Handler())
+
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           mux,
@@ -114,8 +118,15 @@ func main() {
 		_ = srv.Shutdown(shutdownCtx) // exiting anyway
 	}()
 
+	ln, err := net.Listen("tcp", srv.Addr)
+	if err != nil {
+		log.Fatal(err)
+	}
 	log.Printf("listening on http://localhost%s", srv.Addr)
-	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+	if cfg.OpenBrowser {
+		webui.OpenBrowser("http://localhost" + srv.Addr)
+	}
+	if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)
 	}
 	repositorySvc.Wait()
