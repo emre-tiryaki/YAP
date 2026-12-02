@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>YAP - Invitation</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        max-width: 24rem;
+        margin: 4rem auto;
+        padding: 0 1rem;
+        color: #222;
+      }
+      input,
+      button {
+        font: inherit;
+        padding: 0.5rem;
+        width: 100%;
+        box-sizing: border-box;
+        margin-top: 0.5rem;
+      }
+      button {
+        cursor: pointer;
+      }
+      .err {
+        color: #b00020;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Invitation</h1>
+    {{if .Done}}
+    <p>
+      You joined {{.Done.WorkspaceName}}. Open YAP and log in with
+      {{.Done.Email}}.
+    </p>
+    {{else if .Invalid}}
+    <p class="err">
+      This invitation is invalid, already used, revoked or expired. Ask for a
+      new one.
+    </p>
+    {{else if .Fallback}}
+    <p class="err">{{.Error}}</p>
+    {{else}} {{with .Info}}
+    <p>
+      {{.InvitedByName}} invited you to join <strong>{{.WorkspaceName}}</strong>
+      as {{.RoleName}}.
+    </p>
+    <p>Email: {{.Email}}</p>
+    {{end}} {{if .Error}}
+    <p class="err">{{.Error}}</p>
+    {{end}}
+    <form method="post" action="/invite/{{.Token}}">
+      {{if not .Info.AccountExists}}
+      <label
+        >Your name
+        <input
+          type="text"
+          name="display_name"
+          maxlength="50"
+          required
+          autocomplete="name"
+      /></label>
+      {{end}}
+      <label
+        >{{if .Info.AccountExists}}Your password{{else}}Choose a password (10 to
+        256 characters){{end}}
+        <input
+          type="password"
+          name="password"
+          minlength="{{if .Info.AccountExists}}1{{else}}10{{end}}"
+          maxlength="256"
+          required
+          autocomplete="{{if .Info.AccountExists}}current-password{{else}}new-password{{end}}"
+      /></label>
+      <button type="submit">Join</button>
+    </form>
+    {{end}}
+  </body>
+</html>

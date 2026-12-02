@@ -41,10 +41,17 @@ func main() {
 	authSvc := service.NewAuthService(db, pgrepo.NewAccountRepository(), pgrepo.NewSessionRepository(),
 		pgrepo.NewRoleRepository(), sender, cfg.PublicURL)
 
+	invSvc := service.NewInvitationService(authSvc, pgrepo.NewInvitationRepository())
+	sessionSvc := service.NewSessionService(db, pgrepo.NewSessionRepository(), pgrepo.NewRoleRepository())
+
 	mux := http.NewServeMux()
-	authH := handler.NewAuthHandler(authSvc, handler.NewLimiter(), cfg.TrustProxy)
+	limiter := handler.NewLimiter()
+	authH := handler.NewAuthHandler(authSvc, limiter, cfg.TrustProxy)
 	authH.Register(mux)
-	webpages.New(authSvc, authH.AllowResetConfirm).Register(mux)
+	invH := handler.NewInvitationHandler(handler.ServerSessions(authSvc, sessionSvc), invSvc, authSvc,
+		limiter, cfg.TrustProxy, cfg.MailMode == "log")
+	invH.Register(mux)
+	webpages.New(authSvc, authH.AllowResetConfirm).WithInvitations(invSvc, invH.AllowInfo, invH.AllowAccept).Register(mux)
 	mux.HandleFunc("GET /healthz", handler.Healthz(db))
 
 	srv := &http.Server{

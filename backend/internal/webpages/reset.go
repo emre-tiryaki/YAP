@@ -25,6 +25,9 @@ type Handler struct {
 	svc resetConfirmer
 	// allow counts one submit and reports whether it is within the rate limit.
 	allow func(r *http.Request) bool
+
+	inv                    invitations
+	allowView, allowAccept func(r *http.Request) bool
 }
 
 func New(svc resetConfirmer, allow func(r *http.Request) bool) *Handler {
@@ -34,6 +37,10 @@ func New(svc resetConfirmer, allow func(r *http.Request) bool) *Handler {
 func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /reset/{token}", h.resetForm)
 	mux.HandleFunc("POST /reset/{token}", h.resetSubmit)
+	if h.inv != nil {
+		mux.HandleFunc("GET /invite/{token}", h.inviteForm)
+		mux.HandleFunc("POST /invite/{token}", h.inviteSubmit)
+	}
 }
 
 type resetPage struct {
@@ -42,15 +49,17 @@ type resetPage struct {
 	Done, Invalid bool
 }
 
-func render(w http.ResponseWriter, status int, p resetPage) {
+func render(w http.ResponseWriter, status int, p resetPage) { renderTmpl(w, resetTmpl, status, p) }
+
+func renderTmpl(w http.ResponseWriter, tmpl *template.Template, status int, data any) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'")
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	if err := resetTmpl.Execute(w, p); err != nil {
-		slog.Error("render reset page", "error", err)
+	if err := tmpl.Execute(w, data); err != nil {
+		slog.Error("render page", "error", err)
 	}
 }
 
