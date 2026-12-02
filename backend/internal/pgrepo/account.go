@@ -8,14 +8,12 @@ import (
 	"fmt"
 
 	"github.com/emre-tiryaki/YAP/backend/internal/database"
-	"github.com/emre-tiryaki/YAP/backend/internal/service"
+	"github.com/emre-tiryaki/YAP/backend/internal/model"
 )
 
 type AccountRepository struct{}
 
 func NewAccountRepository() *AccountRepository { return &AccountRepository{} }
-
-var _ service.AuthRepository = (*AccountRepository)(nil)
 
 func (*AccountRepository) InsertAccount(ctx context.Context, q database.DBTX, userID, email, hash, now string) error {
 	_, err := q.ExecContext(ctx,
@@ -36,13 +34,13 @@ func (*AccountRepository) InsertWorkspaceSync(ctx context.Context, q database.DB
 }
 
 // AccountByEmail returns sql.ErrNoRows when no account has the email.
-func (*AccountRepository) AccountByEmail(ctx context.Context, q database.DBTX, email string) (service.AccountRow, error) {
-	var a service.AccountRow
+func (*AccountRepository) AccountByEmail(ctx context.Context, q database.DBTX, email string) (model.AccountRow, error) {
+	var a model.AccountRow
 	err := q.QueryRowContext(ctx,
 		`SELECT a.user_id, u.display_name, a.password_hash FROM accounts a JOIN users u ON u.id = a.user_id WHERE a.email = $1`,
 		email).Scan(&a.UserID, &a.DisplayName, &a.PasswordHash)
 	if err != nil {
-		return service.AccountRow{}, fmt.Errorf("account by email: %w", err)
+		return model.AccountRow{}, fmt.Errorf("account by email: %w", err)
 	}
 	return a, nil
 }
@@ -66,14 +64,14 @@ func (*AccountRepository) InsertDeviceToken(ctx context.Context, q database.DBTX
 }
 
 // DeviceTokenByHash returns an unrevoked token; sql.ErrNoRows otherwise.
-func (*AccountRepository) DeviceTokenByHash(ctx context.Context, q database.DBTX, tokenHash string) (service.DeviceTokenRow, error) {
-	var d service.DeviceTokenRow
+func (*AccountRepository) DeviceTokenByHash(ctx context.Context, q database.DBTX, tokenHash string) (model.DeviceTokenRow, error) {
+	var d model.DeviceTokenRow
 	var last sql.NullString
 	err := q.QueryRowContext(ctx,
 		`SELECT id, user_id, device_name, created_at, last_used_at FROM device_tokens WHERE token_hash = $1 AND revoked_at IS NULL`,
 		tokenHash).Scan(&d.ID, &d.UserID, &d.DeviceName, &d.CreatedAt, &last)
 	if err != nil {
-		return service.DeviceTokenRow{}, fmt.Errorf("device token by hash: %w", err)
+		return model.DeviceTokenRow{}, fmt.Errorf("device token by hash: %w", err)
 	}
 	d.LastUsedAt = last.String
 	return d, nil
@@ -108,7 +106,7 @@ func (*AccountRepository) RevokeAllDeviceTokens(ctx context.Context, q database.
 	return nil
 }
 
-func (*AccountRepository) ListDeviceTokens(ctx context.Context, q database.DBTX, userID string) ([]service.DeviceTokenRow, error) {
+func (*AccountRepository) ListDeviceTokens(ctx context.Context, q database.DBTX, userID string) ([]model.DeviceTokenRow, error) {
 	rows, err := q.QueryContext(ctx,
 		`SELECT id, user_id, device_name, created_at, last_used_at FROM device_tokens
 		 WHERE user_id = $1 AND revoked_at IS NULL ORDER BY created_at, id`, userID)
@@ -116,9 +114,9 @@ func (*AccountRepository) ListDeviceTokens(ctx context.Context, q database.DBTX,
 		return nil, fmt.Errorf("list device tokens: %w", err)
 	}
 	defer rows.Close()
-	out := []service.DeviceTokenRow{}
+	out := []model.DeviceTokenRow{}
 	for rows.Next() {
-		var d service.DeviceTokenRow
+		var d model.DeviceTokenRow
 		var last sql.NullString
 		if err := rows.Scan(&d.ID, &d.UserID, &d.DeviceName, &d.CreatedAt, &last); err != nil {
 			return nil, fmt.Errorf("scan device token: %w", err)

@@ -32,23 +32,12 @@ const (
 	defaultDeviceName = "Device"
 )
 
-type AccountRow struct {
-	UserID       string
-	DisplayName  string
-	PasswordHash string
-}
-
-type DeviceTokenRow struct {
-	ID, UserID, DeviceName, CreatedAt string
-	// LastUsedAt is "" until the token is first used.
-	LastUsedAt string
-}
-
-type ResetRow struct {
-	UserID    string
-	ExpiresAt string
-	Used      bool
-}
+// The row types live in model so pgrepo does not import service.
+type (
+	AccountRow     = model.AccountRow
+	DeviceTokenRow = model.DeviceTokenRow
+	ResetRow       = model.ResetRow
+)
 
 type AuthRepository interface {
 	InsertAccount(ctx context.Context, q database.DBTX, userID, email, hash, now string) error
@@ -137,10 +126,11 @@ func (s *AuthService) createAccount(ctx context.Context, tx *sql.Tx, email, hash
 	if err := s.repo.InsertAccount(ctx, tx, res.UserID, email, hash, now); err != nil {
 		return Registered{}, err
 	}
-	if err := s.sessions.InsertWorkspace(ctx, tx, res.PersonalWorkspaceID, model.KindPersonal, personalWorkspaceName, now); err != nil {
+	// The sync row comes first: the server_seq trigger needs it when the workspace row is written.
+	if err := s.repo.InsertWorkspaceSync(ctx, tx, res.PersonalWorkspaceID); err != nil {
 		return Registered{}, err
 	}
-	if err := s.repo.InsertWorkspaceSync(ctx, tx, res.PersonalWorkspaceID); err != nil {
+	if err := s.sessions.InsertWorkspace(ctx, tx, res.PersonalWorkspaceID, model.KindPersonal, personalWorkspaceName, now); err != nil {
 		return Registered{}, err
 	}
 	ownerRoleID, err := seedRoles(ctx, tx, s.roles, res.PersonalWorkspaceID, now)

@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/emre-tiryaki/YAP/backend/internal/database"
-	"github.com/emre-tiryaki/YAP/backend/internal/service"
+	"github.com/emre-tiryaki/YAP/backend/internal/model"
 )
 
 func (*AccountRepository) InsertPasswordReset(ctx context.Context, q database.DBTX, tokenHash, userID, expiresAt string) error {
@@ -20,14 +20,14 @@ func (*AccountRepository) InsertPasswordReset(ctx context.Context, q database.DB
 }
 
 // PasswordResetByHash locks the row; sql.ErrNoRows when the token is unknown.
-func (*AccountRepository) PasswordResetByHash(ctx context.Context, q database.DBTX, tokenHash string) (service.ResetRow, error) {
-	var r service.ResetRow
+func (*AccountRepository) PasswordResetByHash(ctx context.Context, q database.DBTX, tokenHash string) (model.ResetRow, error) {
+	var r model.ResetRow
 	var used sql.NullString
 	err := q.QueryRowContext(ctx,
 		`SELECT user_id, expires_at, used_at FROM password_resets WHERE token_hash = $1 FOR UPDATE`,
 		tokenHash).Scan(&r.UserID, &r.ExpiresAt, &used)
 	if err != nil {
-		return service.ResetRow{}, fmt.Errorf("password reset by hash: %w", err)
+		return model.ResetRow{}, fmt.Errorf("password reset by hash: %w", err)
 	}
 	r.Used = used.Valid
 	return r, nil
