@@ -65,6 +65,14 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		writeJSON(w, http.StatusBadGateway, errorResponse{Error: "ai_rejected"})
 	case errors.Is(err, service.ErrGitMissing):
 		writeJSON(w, http.StatusConflict, errorResponse{Error: "git_missing"})
+	case errors.Is(err, service.ErrEmailTaken):
+		writeJSON(w, http.StatusConflict, errorResponse{Error: "email_taken"})
+	case errors.Is(err, service.ErrInvalidCredentials):
+		writeJSON(w, http.StatusUnauthorized, errorResponse{Error: "invalid_credentials"})
+	case errors.Is(err, service.ErrUnauthenticated):
+		writeJSON(w, http.StatusUnauthorized, errorResponse{Error: "unauthenticated"})
+	case errors.Is(err, service.ErrResetInvalid):
+		writeJSON(w, http.StatusGone, errorResponse{Error: "reset_invalid"})
 	case errors.Is(err, service.ErrInvalidInput):
 		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "invalid_input"})
 	case errors.Is(err, service.ErrNotFound):
