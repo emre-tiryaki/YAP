@@ -52,6 +52,7 @@ func main() {
 		limiter, cfg.TrustProxy, cfg.MailMode == "log")
 	invH.Register(mux)
 	webpages.New(authSvc, authH.AllowResetConfirm).WithInvitations(invSvc, invH.AllowInfo, invH.AllowAccept).Register(mux)
+	registerWorkspaceRoutes(mux, db, handler.ServerSessions(authSvc, sessionSvc))
 	mux.HandleFunc("GET /healthz", handler.Healthz(db))
 
 	srv := &http.Server{
