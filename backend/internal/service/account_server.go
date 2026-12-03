@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -62,15 +63,36 @@ type ServerAccountService struct {
 	backupDir string
 	now       func() time.Time
 
+	// importArchive is AccountService.Import; tests replace it.
+	importArchive func(context.Context, model.Session, io.Reader) (ImportResult, error)
+
 	mu      sync.Mutex // one login, resolve or logout at a time
 	pending *pendingLogin
 }
 
 func NewServerAccountService(db *sql.DB, repo LocalAccountRepository, accounts *AccountService, sessions *SesionService,
 	identity *Identity, engine *syncclient.Engine, tokens syncclient.TokenStore, serverURL, backupDir string) *ServerAccountService {
-	return &ServerAccountService{db: db, repo: repo, accounts: accounts, sessions: sessions, identity: identity,
+	s := &ServerAccountService{db: db, repo: repo, accounts: accounts, sessions: sessions, identity: identity,
 		engine: engine, tokens: tokens, serverURL: serverURL, backupDir: backupDir, now: time.Now}
+	s.importArchive = accounts.Import
+	return s
 }
+
+// WithImporter replaces the import used by merge (for tests).
+func (s *ServerAccountService) WithImporter(f func(context.Context, model.Session, io.Reader) (ImportResult, error)) *ServerAccountService {
+	s.importArchive = f
+	return s
+}
+
+// MergeFailedError means the merge import failed after the identity switched;
+// the user's previous data is in the archive at BackupPath.
+type MergeFailedError struct {
+	BackupPath string
+	Err        error
+}
+
+func (e *MergeFailedError) Error() string { return "merge failed: " + e.Err.Error() }
+func (e *MergeFailedError) Unwrap() error { return e.Err }
 
 func (s *ServerAccountService) Configured() bool { return s.engine.Configured() }
 
@@ -164,7 +186,8 @@ func (s *ServerAccountService) Resolve(ctx context.Context, mode string) (Server
 		return ServerLoginResult{}, fmt.Errorf("%w: no login waits", ErrNotFound)
 	}
 	res, err := s.adopt(ctx, s.pending, mode)
-	if err == nil {
+	var mf *MergeFailedError
+	if err == nil || errors.As(err, &mf) { // the identity switched either way
 		s.pending = nil
 	}
 	return res, err
@@ -188,7 +211,6 @@ func (s *ServerAccountService) adopt(ctx context.Context, p *pendingLogin, mode 
 			archive = result.BackupPath
 		} else {
 			archive = filepath.Join(s.backupDir, "merge-"+model.NewID()+".zip")
-			defer os.Remove(archive)
 		}
 		if err := s.exportTo(ctx, cur, archive); err != nil {
 			return ServerLoginResult{}, err
@@ -225,10 +247,18 @@ func (s *ServerAccountService) adopt(ctx context.Context, p *pendingLogin, mode 
 		if err != nil {
 			return ServerLoginResult{}, err
 		}
-		defer f.Close()
-		if _, err := s.accounts.Import(ctx, session, f); err != nil {
-			return ServerLoginResult{}, err
+		_, err = s.importArchive(ctx, session, f)
+		f.Close()
+		if err != nil {
+			// The old workspace is already replaced: the archive is the only copy.
+			backup := filepath.Join(s.backupDir, "yap-backup-"+s.now().UTC().Format("20060102-150405")+".zip")
+			if rerr := os.Rename(archive, backup); rerr != nil {
+				backup = archive
+			}
+			s.engine.Start()
+			return ServerLoginResult{}, &MergeFailedError{BackupPath: backup, Err: err}
 		}
+		os.Remove(archive)
 	}
 	s.engine.Start()
 	return result, nil

@@ -278,6 +278,7 @@ func (e *Engine) pullWorkspace(ctx context.Context, ws string) (bool, error) {
 		}
 		// A row skipped for a local unique clash must come again later:
 		// start from zero next time instead of moving the cursor past it.
+		// shortcut: every round re-pulls the whole workspace while the clash lasts; upgrade to a per-row retry list if clashes stay common.
 		cursor := last.NextCursor
 		if skipped > 0 {
 			cursor = 0

@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -530,5 +531,31 @@ func TestE2EServerErrorsPassThrough(t *testing.T) {
 	w.srv.Close()
 	if _, err := d.accounts.Login(context.Background(), "x@example.com", password); !errors.Is(err, service.ErrServerUnavailable) {
 		t.Errorf("closed server: %v, want ErrServerUnavailable", err)
+	}
+}
+
+func TestE2EFailedMergeKeepsTheArchive(t *testing.T) {
+	w, _, _, _ := twoDevices(t)
+	dev := w.newDevice()
+	dev.seed("Local only", "mine")
+	dev.accounts.WithImporter(func(context.Context, model.Session, io.Reader) (service.ImportResult, error) {
+		return service.ImportResult{}, errors.New("boom")
+	})
+	if res := dev.login("ada@example.com"); !res.NeedsResolve {
+		t.Fatal("expected to be asked")
+	}
+	_, err := dev.accounts.Resolve(context.Background(), "merge")
+	var mf *service.MergeFailedError
+	if !errors.As(err, &mf) {
+		t.Fatalf("err = %v, want MergeFailedError", err)
+	}
+	zr, zerr := zip.OpenReader(mf.BackupPath)
+	if zerr != nil {
+		t.Fatalf("backup %q: %v", mf.BackupPath, zerr)
+	}
+	zr.Close()
+	entries, _ := os.ReadDir(dev.backups)
+	if len(entries) != 1 {
+		t.Errorf("backups dir holds %d files, want only the kept archive", len(entries))
 	}
 }

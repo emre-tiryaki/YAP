@@ -41,6 +41,11 @@ func (h *ServerAccountHandler) guard(next http.HandlerFunc) http.HandlerFunc {
 
 // writeServerError passes the server's own 4xx answer through as it is.
 func writeServerError(w http.ResponseWriter, r *http.Request, err error) {
+	var mf *service.MergeFailedError
+	if errors.As(err, &mf) {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "merge_failed", "backup_path": mf.BackupPath})
+		return
+	}
 	var api *syncclient.APIError
 	if errors.As(err, &api) && api.Code != "" {
 		writeJSON(w, api.Status, errorResponse{Error: api.Code})
