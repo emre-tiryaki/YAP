@@ -149,6 +149,22 @@ func TestE2ETeamWorkspaceProxy(t *testing.T) {
 	}
 }
 
+// SERVER_URL emptied after team workspaces were synced: they stay read-only.
+func TestE2ETeamStaysReadOnlyWithoutAServer(t *testing.T) {
+	w := newWorld(t)
+	d := w.newDevice()
+	d.signUp("owner@example.com")
+	ws := d.callOK(201, "POST", "/api/workspaces", `{"name":"Team"}`)["id"].(string)
+	d.engine = sc.NewEngine(context.Background(), d.db, "", d.identity.Current, d.tokens, sc.NewHub())
+
+	d.wantError(503, "offline_read_only", "PATCH", "/api/w/"+ws+"/workspace", `{"name":"x"}`)
+	d.wantError(503, "offline_read_only", "GET", "/api/w/"+ws+"/invitations", "")
+	d.wantError(409, "login_required", "POST", "/api/workspaces", `{"name":"T"}`)
+	if got := d.str(`SELECT name FROM workspaces WHERE id = ?`, ws); got != "Team" {
+		t.Errorf("team cache changed locally: %q", got)
+	}
+}
+
 func TestE2ETeamWriteNeedsALogin(t *testing.T) {
 	w := newWorld(t)
 	d := w.newDevice()
