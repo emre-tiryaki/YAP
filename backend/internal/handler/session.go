@@ -16,19 +16,19 @@ type workspaceSessions interface {
 }
 
 // LocalSessions resolves the {ws} path value against the local user's memberships.
-func LocalSessions(userID string, svc workspaceSessions) SessionFunc {
+func LocalSessions(current func() model.Session, svc workspaceSessions) SessionFunc {
 	return func(r *http.Request) (model.Session, error) {
-		return svc.ForWorkspace(r.Context(), userID, r.PathValue("ws"))
+		return svc.ForWorkspace(r.Context(), current().UserID, r.PathValue("ws"))
 	}
 }
 
 type WorkspaceListHandler struct {
-	userID string
-	svc    workspaceSessions
+	current func() model.Session
+	svc     workspaceSessions
 }
 
-func NewWorkspaceListHandler(userID string, svc workspaceSessions) *WorkspaceListHandler {
-	return &WorkspaceListHandler{userID: userID, svc: svc}
+func NewWorkspaceListHandler(current func() model.Session, svc workspaceSessions) *WorkspaceListHandler {
+	return &WorkspaceListHandler{current: current, svc: svc}
 }
 
 func (h *WorkspaceListHandler) Register(mux *http.ServeMux) {
@@ -47,7 +47,7 @@ type workspaceListItem struct {
 }
 
 func (h *WorkspaceListHandler) list(w http.ResponseWriter, r *http.Request) {
-	list, err := h.svc.Workspaces(r.Context(), h.userID)
+	list, err := h.svc.Workspaces(r.Context(), h.current().UserID)
 	if err != nil {
 		writeError(w, r, err)
 		return

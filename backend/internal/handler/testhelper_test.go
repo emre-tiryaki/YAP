@@ -54,10 +54,11 @@ func newTestEnv(t *testing.T) testEnv {
 	commentSvc := service.NewCommentService(db, taskRepo, repository.NewCommentRepository())
 	labelSvc := service.NewLabelService(db, projectRepo, repository.NewLabelRepository())
 
-	sessions := LocalSessions(session.UserID, sessionSvc)
+	current := service.NewIdentity(session).Current
+	sessions := LocalSessions(current, sessionSvc)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/hello-world", HelloWorld)
-	NewWorkspaceListHandler(session.UserID, sessionSvc).Register(mux)
+	NewWorkspaceListHandler(current, sessionSvc).Register(mux)
 	NewWorkspaceHandler(sessions, service.NewWorkspaceService(db, repository.NewWorkspaceRepository())).Register(mux)
 	NewProjectHandler(sessions, projectSvc).Register(mux)
 	NewTaskHandler(sessions, taskSvc).Register(mux)
@@ -79,10 +80,10 @@ func newTestEnv(t *testing.T) testEnv {
 	githubSvc := service.NewGitHubService(github.New(""), memCreds{}, false)
 	repoSvc := service.NewRepositoryService(db, repository.NewRepoRepository(), resourceSvc, githubSvc,
 		repository.NewSettingsRepository(), store, repofetch.NewFetcher(&repofetch.Git{}, repofetch.DefaultLimits))
-	NewGitHubHandler(session, githubSvc).Register(mux)
+	NewGitHubHandler(current, githubSvc).Register(mux)
 	NewRepositoryHandler(sessions, repoSvc).Register(mux)
-	NewSettingsHandler(session, service.NewSettingsService(db, repository.NewSettingsRepository())).Register(mux)
-	NewAccountHandler(session, service.NewAccountService(db, repository.NewAccountRepository(), repository.NewResourceRepository(),
+	NewSettingsHandler(current, service.NewSettingsService(db, repository.NewSettingsRepository())).Register(mux)
+	NewAccountHandler(current, service.NewAccountService(db, repository.NewAccountRepository(), repository.NewResourceRepository(),
 		repository.NewWorkspaceRepository(), repository.NewSettingsRepository(), store, "tester")).Register(mux)
 	NewSearchHandler(sessions, service.NewSearchService(db, repository.NewSearchRepository())).Register(mux)
 
@@ -96,7 +97,7 @@ func newTestEnv(t *testing.T) testEnv {
 	chats := service.NewAIChatService(db, aiRepo, conns, prompt, repository.NewSettingsRepository(), fake)
 	chats.Start(ctx)
 	t.Cleanup(chats.Wait)
-	NewAIHandler(session, chats, conns).Register(mux)
+	NewAIHandler(current, chats, conns).Register(mux)
 
 	return testEnv{mux: mux, db: db, session: session, llm: fake, keys: keys, waitAI: chats.Wait}
 }

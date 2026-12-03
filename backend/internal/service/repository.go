@@ -861,17 +861,17 @@ func (s *RepositoryService) recover(ctx context.Context, session model.Session) 
 
 // Run does the background work until ctx ends. Fetches started by requests
 // are tied to ctx from now on.
-func (s *RepositoryService) Run(ctx context.Context, session model.Session) {
+func (s *RepositoryService) Run(ctx context.Context, current func() model.Session) {
 	s.mu.Lock()
 	s.background = ctx
 	s.mu.Unlock()
-	if err := s.recover(ctx, session); err != nil {
+	if err := s.recover(ctx, current()); err != nil {
 		slog.Error("repository recover failed", "error", err)
 	}
 	ticker := time.NewTicker(repoTickInterval)
 	defer ticker.Stop()
 	for {
-		if err := s.Tick(ctx, session); err != nil && ctx.Err() == nil {
+		if err := s.Tick(ctx, current()); err != nil && ctx.Err() == nil {
 			slog.Error("repository tick failed", "error", err)
 		}
 		select {

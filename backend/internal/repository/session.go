@@ -16,10 +16,13 @@ func NewSessionRepository() *SessionRepository {
 	return &SessionRepository{}
 }
 
+// FirstUser returns the device's user: the account the device is logged in
+// as (local_account), else the oldest user.
 func (*SessionRepository) FirstUser(ctx context.Context, q database.DBTX) (model.User, error) {
 	var u model.User
 	err := q.QueryRowContext(ctx,
-		`SELECT id, display_name FROM users ORDER BY created_at LIMIT 1`,
+		`SELECT id, display_name FROM users
+		 ORDER BY id IN (SELECT user_id FROM local_account) DESC, created_at LIMIT 1`,
 	).Scan(&u.ID, &u.DisplayName)
 	if err != nil {
 		return model.User{}, fmt.Errorf("first user: %w", err)

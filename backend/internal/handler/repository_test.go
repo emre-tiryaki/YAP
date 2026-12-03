@@ -122,7 +122,8 @@ func newRepoHandlerEnv(t *testing.T, git *repofetch.Git, api *repoAPI) repoEnv {
 	svc := service.NewRepositoryService(db, repository.NewRepoRepository(), resources, gh,
 		repository.NewSettingsRepository(), store, fetcher)
 	t.Cleanup(svc.Wait)
-	sessions := LocalSessions(session.UserID, sessionSvc)
+	current := service.NewIdentity(session).Current
+	sessions := LocalSessions(current, sessionSvc)
 	mux := http.NewServeMux()
 	NewRepositoryHandler(sessions, svc).Register(mux)
 	NewResourceHandler(sessions, resources).Register(mux)

@@ -8,11 +8,11 @@ import (
 )
 
 type SettingsHandler struct {
-	session model.Session
+	session func() model.Session
 	svc     *service.SettingsService
 }
 
-func NewSettingsHandler(session model.Session, svc *service.SettingsService) *SettingsHandler {
+func NewSettingsHandler(session func() model.Session, svc *service.SettingsService) *SettingsHandler {
 	return &SettingsHandler{session: session, svc: svc}
 }
 
@@ -119,7 +119,7 @@ func (req updateSettingsRequest) toInput() service.UpdateSettingsInput {
 }
 
 func (h *SettingsHandler) get(w http.ResponseWriter, r *http.Request) {
-	s, err := h.svc.Get(r.Context(), h.session)
+	s, err := h.svc.Get(r.Context(), h.session())
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -133,7 +133,7 @@ func (h *SettingsHandler) update(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	s, err := h.svc.Update(r.Context(), h.session, req.toInput())
+	s, err := h.svc.Update(r.Context(), h.session(), req.toInput())
 	if err != nil {
 		writeError(w, r, err)
 		return

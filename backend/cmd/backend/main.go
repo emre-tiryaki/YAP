@@ -52,6 +52,7 @@ func main() {
 		log.Fatalf("Session error: %v", err)
 	}
 
+	identity := service.NewIdentity(session)
 	settingsRepo := repository.NewSettingsRepository()
 	accessRepo := repository.NewAccessRepository()
 	projectSvc := service.NewProjectService(db, projectRepo, settingsRepo).WithAccess(accessRepo)
@@ -75,7 +76,7 @@ func main() {
 	githubSvc := service.NewGitHubService(github.New(cfg.GitHubClientID), secrets.NewKeyring(), fetcher.GitAvailable())
 	repositorySvc := service.NewRepositoryService(db, repository.NewRepoRepository(), resourceSvc, githubSvc,
 		settingsRepo, store, fetcher)
-	go repositorySvc.Run(ctx, session)
+	go repositorySvc.Run(ctx, identity.Current)
 
 	activityRepo := repository.NewTaskActivityRepository()
 	aiPrompt := service.NewAIPrompt(db, service.AIContextSources{
@@ -91,9 +92,9 @@ func main() {
 	accountSvc := service.NewAccountService(db, repository.NewAccountRepository(), resourceRepo,
 		repository.NewWorkspaceRepository(), settingsRepo, store, cfg.DisplayName).WithAI(aiRepo, aiKeys, aiChatSvc)
 
-	sessions := handler.LocalSessions(session.UserID, sessionSvc)
+	sessions := handler.LocalSessions(identity.Current, sessionSvc)
 	mux := http.NewServeMux()
-	handler.NewWorkspaceListHandler(session.UserID, sessionSvc).Register(mux)
+	handler.NewWorkspaceListHandler(identity.Current, sessionSvc).Register(mux)
 	mux.HandleFunc("/hello-world", handler.HelloWorld)
 	handler.NewWorkspaceHandler(sessions, workspaceSvc).Register(mux)
 	handler.NewProjectHandler(sessions, projectSvc).Register(mux)
@@ -106,10 +107,10 @@ func main() {
 	handler.NewMemberHandler(sessions, service.NewMemberService(db, repository.NewMemberRepository(), roleRepo)).Register(mux)
 	handler.NewResourceHandler(sessions, resourceSvc).Register(mux)
 	handler.NewRepositoryHandler(sessions, repositorySvc).Register(mux)
-	handler.NewGitHubHandler(session, githubSvc).Register(mux)
-	handler.NewSettingsHandler(session, settingsSvc).Register(mux)
-	handler.NewAIHandler(session, aiChatSvc, aiConnSvc).Register(mux)
-	handler.NewAccountHandler(session, accountSvc).Register(mux)
+	handler.NewGitHubHandler(identity.Current, githubSvc).Register(mux)
+	handler.NewSettingsHandler(identity.Current, settingsSvc).Register(mux)
+	handler.NewAIHandler(identity.Current, aiChatSvc, aiConnSvc).Register(mux)
+	handler.NewAccountHandler(identity.Current, accountSvc).Register(mux)
 	handler.NewSearchHandler(sessions, service.NewSearchService(db, repository.NewSearchRepository())).Register(mux)
 
 	mux.Handle("/", webui.Handler())

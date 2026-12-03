@@ -8,11 +8,11 @@ import (
 )
 
 type GitHubHandler struct {
-	session model.Session
+	session func() model.Session
 	svc     *service.GitHubService
 }
 
-func NewGitHubHandler(session model.Session, svc *service.GitHubService) *GitHubHandler {
+func NewGitHubHandler(session func() model.Session, svc *service.GitHubService) *GitHubHandler {
 	return &GitHubHandler{session: session, svc: svc}
 }
 
@@ -50,7 +50,7 @@ func toGitHubAccount(a *service.GitHubAccount) *githubAccountResponse {
 }
 
 func (h *GitHubHandler) status(w http.ResponseWriter, r *http.Request) {
-	st, err := h.svc.Status(r.Context(), h.session)
+	st, err := h.svc.Status(r.Context(), h.session())
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -68,7 +68,7 @@ type deviceFlowResponse struct {
 }
 
 func (h *GitHubHandler) startConnect(w http.ResponseWriter, r *http.Request) {
-	flow, err := h.svc.StartConnect(r.Context(), h.session)
+	flow, err := h.svc.StartConnect(r.Context(), h.session())
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -85,7 +85,7 @@ type connectResultResponse struct {
 }
 
 func (h *GitHubHandler) pollConnect(w http.ResponseWriter, r *http.Request) {
-	res, err := h.svc.PollConnect(r.Context(), h.session)
+	res, err := h.svc.PollConnect(r.Context(), h.session())
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -94,7 +94,7 @@ func (h *GitHubHandler) pollConnect(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *GitHubHandler) disconnect(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.Disconnect(r.Context(), h.session); err != nil {
+	if err := h.svc.Disconnect(r.Context(), h.session()); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -112,7 +112,7 @@ type githubRepoResponse struct {
 }
 
 func (h *GitHubHandler) repos(w http.ResponseWriter, r *http.Request) {
-	repos, err := h.svc.Repos(r.Context(), h.session)
+	repos, err := h.svc.Repos(r.Context(), h.session())
 	if err != nil {
 		writeError(w, r, err)
 		return
