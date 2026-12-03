@@ -7,7 +7,7 @@ BACKEND_PORT ?= 8080
 
 dev:
 	@trap 'kill 0' EXIT INT TERM; \
-	(cd backend && exec go run ./cmd/backend) & BACK=$$!; \
+	(cd backend && YAP_DEV=1 exec go run ./cmd/backend) & BACK=$$!; \
 	until curl -sf http://localhost:$(BACKEND_PORT)/hello-world >/dev/null; do \
 		kill -0 $$BACK 2>/dev/null || { echo "backend failed to start"; exit 1; }; \
 		sleep 0.5; \

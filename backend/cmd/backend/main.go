@@ -5,6 +5,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os"
 	"os/signal"
 	"path/filepath"
 	"syscall"
@@ -128,7 +129,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              "127.0.0.1:" + cfg.Port, // local only: the API has no auth
-		Handler:           mux,
+		Handler:           handler.LocalOnly(cfg.Port, os.Getenv("YAP_DEV") == "1", mux),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
