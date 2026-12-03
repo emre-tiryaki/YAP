@@ -31,8 +31,10 @@ func TestRequire(t *testing.T) {
 	}
 }
 
-func TestSessionCarriesRole(t *testing.T) {
-	e := newTeamEnv(t)
+func TestSessionCarriesRole(t *testing.T) { eachBackend(t, testSessionCarriesRole) }
+
+func testSessionCarriesRole(t *testing.T, rp testRepos) {
+	e := newTeamEnv(t, rp)
 	bypass := e.customRole(t, "bypasser", model.PermAccessBypass)
 	tests := []struct {
 		name       string
@@ -60,14 +62,16 @@ func TestSessionCarriesRole(t *testing.T) {
 // TestWritePermissionMatrix calls every guarded write method with every kind
 // of role. The checks run before any lookup, so ids can be bogus: a call that
 // passes the check fails later with some other error, never ErrForbidden.
-func TestWritePermissionMatrix(t *testing.T) {
-	e := newTeamEnv(t)
+func TestWritePermissionMatrix(t *testing.T) { eachBackend(t, testWritePermissionMatrix) }
+
+func testWritePermissionMatrix(t *testing.T, rp testRepos) {
+	e := newTeamEnv(t, rp)
 	ctx := context.Background()
-	projects := NewProjectService(e.db, repository.NewProjectRepository(), repository.NewSettingsRepository())
-	tasks := NewTaskService(e.db, repository.NewProjectRepository(), repository.NewTaskRepository(), repository.NewTaskActivityRepository())
-	comments := NewCommentService(e.db, repository.NewTaskRepository(), repository.NewCommentRepository())
-	labels := NewLabelService(e.db, repository.NewProjectRepository(), repository.NewLabelRepository())
-	workspace := NewWorkspaceService(e.db, repository.NewWorkspaceRepository())
+	projects := NewProjectService(e.db, rp.project, rp.settings)
+	tasks := NewTaskService(e.db, rp.project, rp.task, rp.activity)
+	comments := NewCommentService(e.db, rp.task, rp.comment)
+	labels := NewLabelService(e.db, rp.project, rp.label)
+	workspace := NewWorkspaceService(e.db, rp.workspace)
 	roles := NewRoleService(e.db, e.roleRepo)
 	store, err := storage.NewFS(t.TempDir())
 	if err != nil {
@@ -78,11 +82,12 @@ func TestWritePermissionMatrix(t *testing.T) {
 	id := model.NewID()
 	name := "x"
 	done := true
-	actions := []struct {
+	type action struct {
 		name string
 		perm string
 		call func(s model.Session) error
-	}{
+	}
+	actions := []action{
 		{"project create", model.PermProjectManage, func(s model.Session) error {
 			_, err := projects.Create(ctx, s, CreateProjectInput{Name: "p"})
 			return err
@@ -132,8 +137,6 @@ func TestWritePermissionMatrix(t *testing.T) {
 			return tasks.AddRelation(ctx, s, id, model.NewID(), model.RelationBlocks)
 		}},
 		{"relation remove", model.PermTaskEdit, func(s model.Session) error { return tasks.RemoveRelation(ctx, s, id, model.NewID()) }},
-		{"resource link", model.PermTaskEdit, func(s model.Session) error { return resources.Link(ctx, s, id, id) }},
-		{"resource unlink", model.PermTaskEdit, func(s model.Session) error { return resources.Unlink(ctx, s, id, id) }},
 		{"task delete", model.PermTaskDelete, func(s model.Session) error { return tasks.Delete(ctx, s, id) }},
 		{"comment create", model.PermCommentCreate, func(s model.Session) error {
 			_, err := comments.Create(ctx, s, id, "hi")
@@ -166,6 +169,12 @@ func TestWritePermissionMatrix(t *testing.T) {
 			return err
 		}},
 		{"role delete", model.PermRoleManage, func(s model.Session) error { return roles.Delete(ctx, s, id) }},
+	}
+	if !rp.pg { // the server has no resources
+		actions = append(actions,
+			action{"resource link", model.PermTaskEdit, func(s model.Session) error { return resources.Link(ctx, s, id, id) }},
+			action{"resource unlink", model.PermTaskEdit, func(s model.Session) error { return resources.Unlink(ctx, s, id, id) }},
+		)
 	}
 
 	seed := func(key string) []string {
@@ -200,9 +209,11 @@ func TestWritePermissionMatrix(t *testing.T) {
 	}
 }
 
-func TestMembersCanRenameThemselves(t *testing.T) {
-	e := newTeamEnv(t)
-	svc := NewWorkspaceService(e.db, repository.NewWorkspaceRepository())
+func TestMembersCanRenameThemselves(t *testing.T) { eachBackend(t, testMembersCanRenameThemselves) }
+
+func testMembersCanRenameThemselves(t *testing.T, rp testRepos) {
+	e := newTeamEnv(t, rp)
+	svc := NewWorkspaceService(e.db, rp.workspace)
 	name := "New Name"
 	for key, roleID := range map[string]string{"viewer": e.roles[model.RoleViewer], "custom empty": e.customRole(t, "empty")} {
 		t.Run(key, func(t *testing.T) {

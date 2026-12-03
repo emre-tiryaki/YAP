@@ -10,14 +10,16 @@ import (
 	"github.com/emre-tiryaki/YAP/backend/internal/model"
 )
 
-func newRoleEnv(t *testing.T) (teamEnv, *RoleService, model.Session) {
+func newRoleEnv(t *testing.T, rp testRepos) (teamEnv, *RoleService, model.Session) {
 	t.Helper()
-	e := newTeamEnv(t)
+	e := newTeamEnv(t, rp)
 	return e, NewRoleService(e.db, e.roleRepo), e.member(t, e.roles[model.RoleOwner])
 }
 
-func TestRoleCreateValidation(t *testing.T) {
-	_, svc, owner := newRoleEnv(t)
+func TestRoleCreateValidation(t *testing.T) { eachBackend(t, testRoleCreateValidation) }
+
+func testRoleCreateValidation(t *testing.T, rp testRepos) {
+	_, svc, owner := newRoleEnv(t, rp)
 	ctx := context.Background()
 	tests := []struct {
 		name    string
@@ -50,8 +52,10 @@ func TestRoleCreateValidation(t *testing.T) {
 	}
 }
 
-func TestRoleNameUniqueAmongLiveRoles(t *testing.T) {
-	_, svc, owner := newRoleEnv(t)
+func TestRoleNameUniqueAmongLiveRoles(t *testing.T) { eachBackend(t, testRoleNameUniqueAmongLiveRoles) }
+
+func testRoleNameUniqueAmongLiveRoles(t *testing.T, rp testRepos) {
+	_, svc, owner := newRoleEnv(t, rp)
 	ctx := context.Background()
 
 	r, err := svc.Create(ctx, owner, CreateRoleInput{Name: "QA"})
@@ -83,8 +87,10 @@ func TestRoleNameUniqueAmongLiveRoles(t *testing.T) {
 	}
 }
 
-func TestRoleUpdate(t *testing.T) {
-	e, svc, owner := newRoleEnv(t)
+func TestRoleUpdate(t *testing.T) { eachBackend(t, testRoleUpdate) }
+
+func testRoleUpdate(t *testing.T, rp testRepos) {
+	e, svc, owner := newRoleEnv(t, rp)
 	ctx := context.Background()
 	r, err := svc.Create(ctx, owner, CreateRoleInput{Name: "QA", Permissions: []string{model.PermTaskEdit}})
 	if err != nil {
@@ -124,8 +130,10 @@ func TestRoleUpdate(t *testing.T) {
 	}
 }
 
-func TestRoleOwnerIsImmutable(t *testing.T) {
-	e, svc, owner := newRoleEnv(t)
+func TestRoleOwnerIsImmutable(t *testing.T) { eachBackend(t, testRoleOwnerIsImmutable) }
+
+func testRoleOwnerIsImmutable(t *testing.T, rp testRepos) {
+	e, svc, owner := newRoleEnv(t, rp)
 	ctx := context.Background()
 	ownerRole := e.roles[model.RoleOwner]
 
@@ -140,8 +148,10 @@ func TestRoleOwnerIsImmutable(t *testing.T) {
 	}
 }
 
-func TestRoleDeleteInUse(t *testing.T) {
-	e, svc, owner := newRoleEnv(t)
+func TestRoleDeleteInUse(t *testing.T) { eachBackend(t, testRoleDeleteInUse) }
+
+func testRoleDeleteInUse(t *testing.T, rp testRepos) {
+	e, svc, owner := newRoleEnv(t, rp)
 	ctx := context.Background()
 	r, err := svc.Create(ctx, owner, CreateRoleInput{Name: "QA"})
 	if err != nil {
@@ -152,7 +162,7 @@ func TestRoleDeleteInUse(t *testing.T) {
 	if err := svc.Delete(ctx, owner, r.ID); !errors.Is(err, ErrRoleInUse) {
 		t.Fatalf("delete in use error = %v, want ErrRoleInUse", err)
 	}
-	if _, err := e.db.Exec(`UPDATE memberships SET left_at = ? WHERE id = ?`, nowUTC(), m.MembershipID); err != nil {
+	if _, err := e.db.Exec(e.repos.rebind(`UPDATE memberships SET left_at = ? WHERE id = ?`), nowUTC(), m.MembershipID); err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.Delete(ctx, owner, r.ID); err != nil {
@@ -175,8 +185,10 @@ func TestRoleDeleteInUse(t *testing.T) {
 	}
 }
 
-func TestRoleListIsOpenToEveryMember(t *testing.T) {
-	e, svc, _ := newRoleEnv(t)
+func TestRoleListIsOpenToEveryMember(t *testing.T) { eachBackend(t, testRoleListIsOpenToEveryMember) }
+
+func testRoleListIsOpenToEveryMember(t *testing.T, rp testRepos) {
+	e, svc, _ := newRoleEnv(t, rp)
 	viewer := e.member(t, e.roles[model.RoleViewer])
 	roles, err := svc.List(context.Background(), viewer)
 	if err != nil || len(roles) != 4 {

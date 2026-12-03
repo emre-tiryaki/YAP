@@ -19,12 +19,8 @@ var ErrInvitationInvalid = errors.New("invitation invalid")
 const invitationTTL = 7 * 24 * time.Hour
 
 // InvitationRow is an invitation joined with the names shown to people.
-type InvitationRow struct {
-	ID, WorkspaceID, WorkspaceName, InvitedByName string
-	Email, RoleID, RoleName                       string
-	ExpiresAt, CreatedAt                          string
-	Closed                                        bool // accepted or revoked
-}
+// InvitationRow lives in model so pgrepo does not import service.
+type InvitationRow = model.InvitationRow
 
 type InvitationRepository interface {
 	// EmailIsMember reports whether a live member of the workspace has the account email.

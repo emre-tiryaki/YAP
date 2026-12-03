@@ -10,9 +10,11 @@ import (
 	"github.com/emre-tiryaki/YAP/backend/internal/repository"
 )
 
-func TestSetAccessExcludesSelf(t *testing.T) {
+func TestSetAccessExcludesSelf(t *testing.T) { eachBackend(t, testSetAccessExcludesSelf) }
+
+func testSetAccessExcludesSelf(t *testing.T, rp testRepos) {
 	ctx := context.Background()
-	e := newAccessEnv(t)
+	e := newAccessEnv(t, rp)
 	owner := e.member(t, e.roles[model.RoleOwner])
 	team := e.team(t, owner, "Core")
 	other := e.team(t, owner, "Other")
@@ -55,9 +57,11 @@ func TestSetAccessExcludesSelf(t *testing.T) {
 	}
 }
 
-func TestSetAccessRulesPerKind(t *testing.T) {
+func TestSetAccessRulesPerKind(t *testing.T) { eachBackend(t, testSetAccessRulesPerKind) }
+
+func testSetAccessRulesPerKind(t *testing.T, rp testRepos) {
 	ctx := context.Background()
-	e := newAccessEnv(t)
+	e := newAccessEnv(t, rp)
 	owner := e.member(t, e.roles[model.RoleOwner])
 	viewer := e.member(t, e.roles[model.RoleViewer])
 	project, _ := e.projects.Create(ctx, owner, CreateProjectInput{Name: "P"})
@@ -107,9 +111,11 @@ func TestAccessPersonalWorkspaceRejected(t *testing.T) {
 	}
 }
 
-func TestSetAccessReconciles(t *testing.T) {
+func TestSetAccessReconciles(t *testing.T) { eachBackend(t, testSetAccessReconciles) }
+
+func testSetAccessReconciles(t *testing.T, rp testRepos) {
 	ctx := context.Background()
-	e := newAccessEnv(t)
+	e := newAccessEnv(t, rp)
 	owner := e.member(t, e.roles[model.RoleOwner])
 	roleA, roleB := e.customRole(t, "a"), e.customRole(t, "b")
 	team := e.team(t, owner, "Core")
@@ -117,7 +123,7 @@ func TestSetAccessReconciles(t *testing.T) {
 
 	count := func(where string) int {
 		var n int
-		if err := e.db.QueryRow(`SELECT COUNT(*) FROM project_access WHERE project_id = ? `+where, project.ID).Scan(&n); err != nil {
+		if err := e.db.QueryRow(e.repos.rebind(`SELECT COUNT(*) FROM project_access WHERE project_id = ? `+where), project.ID).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
@@ -159,9 +165,11 @@ func TestSetAccessReconciles(t *testing.T) {
 	}
 }
 
-func TestPlanAccessReconciles(t *testing.T) {
+func TestPlanAccessReconciles(t *testing.T) { eachBackend(t, testPlanAccessReconciles) }
+
+func testPlanAccessReconciles(t *testing.T, rp testRepos) {
 	ctx := context.Background()
-	e := newAccessEnv(t)
+	e := newAccessEnv(t, rp)
 	owner := e.member(t, e.roles[model.RoleOwner])
 	role := e.customRole(t, "a")
 	project, _ := e.projects.Create(ctx, owner, CreateProjectInput{Name: "P"})
@@ -176,7 +184,7 @@ func TestPlanAccessReconciles(t *testing.T) {
 		t.Fatal(err)
 	}
 	var rows, live int
-	e.db.QueryRow(`SELECT COUNT(*), COUNT(*) FILTER (WHERE removed_at IS NULL) FROM plan_access WHERE plan_id = ?`, plan.ID).Scan(&rows, &live)
+	e.db.QueryRow(e.repos.rebind(`SELECT COUNT(*), COUNT(*) FILTER (WHERE removed_at IS NULL) FROM plan_access WHERE plan_id = ?`), plan.ID).Scan(&rows, &live)
 	if rows != 1 || live != 1 {
 		t.Errorf("plan_access rows = %d, live = %d; want 1 and 1", rows, live)
 	}
@@ -186,9 +194,11 @@ func TestPlanAccessReconciles(t *testing.T) {
 	}
 }
 
-func TestCreateWithAccess(t *testing.T) {
+func TestCreateWithAccess(t *testing.T) { eachBackend(t, testCreateWithAccess) }
+
+func testCreateWithAccess(t *testing.T, rp testRepos) {
 	ctx := context.Background()
-	e := newAccessEnv(t)
+	e := newAccessEnv(t, rp)
 	owner := e.member(t, e.roles[model.RoleOwner])
 	creator := e.member(t, e.customRole(t, "creator", model.PermProjectManage, model.PermPlanManage))
 	role := e.customRole(t, "a")
@@ -199,7 +209,7 @@ func TestCreateWithAccess(t *testing.T) {
 		t.Fatalf("Create() error = %v, want ErrAccessListExcludesSelf", err)
 	}
 	var n int
-	e.db.QueryRow(`SELECT COUNT(*) FROM projects WHERE name = 'Hidden'`).Scan(&n)
+	e.db.QueryRow(e.repos.rebind(`SELECT COUNT(*) FROM projects WHERE name = 'Hidden'`)).Scan(&n)
 	if n != 0 {
 		t.Errorf("failed create left %d projects, want 0", n)
 	}

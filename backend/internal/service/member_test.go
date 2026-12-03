@@ -9,9 +9,11 @@ import (
 	"github.com/emre-tiryaki/YAP/backend/internal/repository"
 )
 
-func TestMemberRules(t *testing.T) {
+func TestMemberRules(t *testing.T) { eachBackend(t, testMemberRules) }
+
+func testMemberRules(t *testing.T, rp testRepos) {
 	ctx := context.Background()
-	e := newAccessEnv(t)
+	e := newAccessEnv(t, rp)
 	owner := e.member(t, e.roles[model.RoleOwner])
 	admin := e.member(t, e.roles[model.RoleAdmin])
 	member := e.member(t, e.roles[model.RoleMember])
@@ -49,9 +51,11 @@ func TestMemberRules(t *testing.T) {
 	}
 }
 
-func TestLastOwner(t *testing.T) {
+func TestLastOwner(t *testing.T) { eachBackend(t, testLastOwner) }
+
+func testLastOwner(t *testing.T, rp testRepos) {
 	ctx := context.Background()
-	e := newAccessEnv(t)
+	e := newAccessEnv(t, rp)
 	owner := e.member(t, e.roles[model.RoleOwner])
 	adminRole, viewerRole := e.roles[model.RoleAdmin], e.roles[model.RoleViewer]
 
@@ -93,8 +97,12 @@ func TestLastOwner(t *testing.T) {
 }
 
 func TestLeaveClosesTeamsAndAssignments(t *testing.T) {
+	eachBackend(t, testLeaveClosesTeamsAndAssignments)
+}
+
+func testLeaveClosesTeamsAndAssignments(t *testing.T, rp testRepos) {
 	ctx := context.Background()
-	e := newAccessEnv(t)
+	e := newAccessEnv(t, rp)
 	owner := e.member(t, e.roles[model.RoleOwner])
 	team := e.team(t, owner, "Core")
 	member := e.addToTeam(t, owner, team.ID, e.member(t, e.roles[model.RoleMember]))
@@ -118,10 +126,10 @@ func TestLeaveClosesTeamsAndAssignments(t *testing.T) {
 		t.Fatalf("Leave() error = %v", err)
 	}
 	var left any
-	e.db.QueryRow(`SELECT left_at FROM memberships WHERE id = ?`, member.MembershipID).Scan(&left)
+	e.db.QueryRow(e.repos.rebind(`SELECT left_at FROM memberships WHERE id = ?`), member.MembershipID).Scan(&left)
 	var teams, assignees int
-	e.db.QueryRow(`SELECT COUNT(*) FROM team_members WHERE membership_id = ? AND removed_at IS NULL`, member.MembershipID).Scan(&teams)
-	e.db.QueryRow(`SELECT COUNT(*) FROM task_assignees WHERE task_id = ? AND membership_id = ? AND removed_at IS NULL`, task.ID, member.MembershipID).Scan(&assignees)
+	e.db.QueryRow(e.repos.rebind(`SELECT COUNT(*) FROM team_members WHERE membership_id = ? AND removed_at IS NULL`), member.MembershipID).Scan(&teams)
+	e.db.QueryRow(e.repos.rebind(`SELECT COUNT(*) FROM task_assignees WHERE task_id = ? AND membership_id = ? AND removed_at IS NULL`), task.ID, member.MembershipID).Scan(&assignees)
 	if left == nil || teams != 0 || assignees != 0 {
 		t.Errorf("after leaving: left_at = %v, open team rows = %d, open assignments = %d", left, teams, assignees)
 	}
@@ -137,8 +145,12 @@ func TestLeaveClosesTeamsAndAssignments(t *testing.T) {
 }
 
 func TestRemoveClosesTeamsAndAssignments(t *testing.T) {
+	eachBackend(t, testRemoveClosesTeamsAndAssignments)
+}
+
+func testRemoveClosesTeamsAndAssignments(t *testing.T, rp testRepos) {
 	ctx := context.Background()
-	e := newAccessEnv(t)
+	e := newAccessEnv(t, rp)
 	owner := e.member(t, e.roles[model.RoleOwner])
 	team := e.team(t, owner, "Core")
 	member := e.addToTeam(t, owner, team.ID, e.member(t, e.roles[model.RoleMember]))

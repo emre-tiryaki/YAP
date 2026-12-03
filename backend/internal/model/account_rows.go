@@ -18,3 +18,11 @@ type ResetRow struct {
 	ExpiresAt string
 	Used      bool
 }
+
+// InvitationRow is an invitation with the names the invitation page shows.
+type InvitationRow struct {
+	ID, WorkspaceID, WorkspaceName, InvitedByName string
+	Email, RoleID, RoleName                       string
+	ExpiresAt, CreatedAt                          string
+	Closed                                        bool // accepted or revoked
+}

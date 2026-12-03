@@ -9,9 +9,11 @@ import (
 	"github.com/emre-tiryaki/YAP/backend/internal/repository"
 )
 
-func TestTeamCRUD(t *testing.T) {
+func TestTeamCRUD(t *testing.T) { eachBackend(t, testTeamCRUD) }
+
+func testTeamCRUD(t *testing.T, rp testRepos) {
 	ctx := context.Background()
-	e := newAccessEnv(t)
+	e := newAccessEnv(t, rp)
 	owner := e.member(t, e.roles[model.RoleOwner])
 	viewer := e.member(t, e.roles[model.RoleViewer])
 
@@ -75,9 +77,11 @@ func TestTeamsRejectedInPersonalWorkspace(t *testing.T) {
 	}
 }
 
-func TestTeamMembers(t *testing.T) {
+func TestTeamMembers(t *testing.T) { eachBackend(t, testTeamMembers) }
+
+func testTeamMembers(t *testing.T, rp testRepos) {
 	ctx := context.Background()
-	e := newAccessEnv(t)
+	e := newAccessEnv(t, rp)
 	owner := e.member(t, e.roles[model.RoleOwner])
 	a := e.member(t, e.roles[model.RoleMember])
 	b := e.member(t, e.roles[model.RoleMember])
@@ -123,15 +127,17 @@ func TestTeamMembers(t *testing.T) {
 		t.Fatal(err)
 	}
 	var rows int
-	e.db.QueryRow(`SELECT COUNT(*) FROM team_members WHERE team_id = ?`, team.ID).Scan(&rows)
+	e.db.QueryRow(e.repos.rebind(`SELECT COUNT(*) FROM team_members WHERE team_id = ?`), team.ID).Scan(&rows)
 	if rows != 1 {
 		t.Errorf("team_members rows = %d, want 1", rows)
 	}
 }
 
-func TestDeleteTeamClosesMemberships(t *testing.T) {
+func TestDeleteTeamClosesMemberships(t *testing.T) { eachBackend(t, testDeleteTeamClosesMemberships) }
+
+func testDeleteTeamClosesMemberships(t *testing.T, rp testRepos) {
 	ctx := context.Background()
-	e := newAccessEnv(t)
+	e := newAccessEnv(t, rp)
 	owner := e.member(t, e.roles[model.RoleOwner])
 	team := e.team(t, owner, "Core")
 	member := e.addToTeam(t, owner, team.ID, e.member(t, e.roles[model.RoleMember]))
@@ -143,11 +149,11 @@ func TestDeleteTeamClosesMemberships(t *testing.T) {
 		t.Fatal(err)
 	}
 	var open int
-	e.db.QueryRow(`SELECT COUNT(*) FROM team_members WHERE team_id = ? AND removed_at IS NULL`, team.ID).Scan(&open)
+	e.db.QueryRow(e.repos.rebind(`SELECT COUNT(*) FROM team_members WHERE team_id = ? AND removed_at IS NULL`), team.ID).Scan(&open)
 	if open != 0 {
 		t.Errorf("open team_members rows = %d, want 0", open)
 	}
-	e.db.QueryRow(`SELECT COUNT(*) FROM project_access WHERE team_id = ? AND removed_at IS NULL`, team.ID).Scan(&open)
+	e.db.QueryRow(e.repos.rebind(`SELECT COUNT(*) FROM project_access WHERE team_id = ? AND removed_at IS NULL`), team.ID).Scan(&open)
 	if open != 0 {
 		t.Errorf("open project_access rows = %d, want 0", open)
 	}

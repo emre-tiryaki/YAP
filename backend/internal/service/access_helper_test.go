@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/emre-tiryaki/YAP/backend/internal/model"
-	"github.com/emre-tiryaki/YAP/backend/internal/repository"
 )
 
 // accessEnv is a team workspace plus every service the access tests call.
@@ -21,22 +20,19 @@ type accessEnv struct {
 	members  *MemberService
 }
 
-func newAccessEnv(t *testing.T) accessEnv {
+func newAccessEnv(t *testing.T, r testRepos) accessEnv {
 	t.Helper()
-	e := newTeamEnv(t)
-	projectRepo := repository.NewProjectRepository()
-	taskRepo := repository.NewTaskRepository()
-	accessRepo := repository.NewAccessRepository()
+	e := newTeamEnv(t, r)
 	return accessEnv{
 		teamEnv:  e,
-		projects: NewProjectService(e.db, projectRepo, repository.NewSettingsRepository()).WithAccess(accessRepo),
-		tasks:    NewTaskService(e.db, projectRepo, taskRepo, repository.NewTaskActivityRepository()),
-		comments: NewCommentService(e.db, taskRepo, repository.NewCommentRepository()),
-		labels:   NewLabelService(e.db, projectRepo, repository.NewLabelRepository()),
-		search:   NewSearchService(e.db, repository.NewSearchRepository()),
-		access:   NewAccessService(e.db, accessRepo, projectRepo),
-		teams:    NewTeamService(e.db, repository.NewTeamRepository()),
-		members:  NewMemberService(e.db, repository.NewMemberRepository(), e.roleRepo),
+		projects: NewProjectService(e.db, r.project, r.settings).WithAccess(r.access),
+		tasks:    NewTaskService(e.db, r.project, r.task, r.activity),
+		comments: NewCommentService(e.db, r.task, r.comment),
+		labels:   NewLabelService(e.db, r.project, r.label),
+		search:   NewSearchService(e.db, r.search),
+		access:   NewAccessService(e.db, r.access, r.project),
+		teams:    NewTeamService(e.db, r.team),
+		members:  NewMemberService(e.db, r.member, e.roleRepo),
 	}
 }
 

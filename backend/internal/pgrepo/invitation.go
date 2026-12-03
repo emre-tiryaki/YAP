@@ -5,14 +5,12 @@ import (
 	"fmt"
 
 	"github.com/emre-tiryaki/YAP/backend/internal/database"
-	"github.com/emre-tiryaki/YAP/backend/internal/service"
+	"github.com/emre-tiryaki/YAP/backend/internal/model"
 )
 
 type InvitationRepository struct{}
 
 func NewInvitationRepository() *InvitationRepository { return &InvitationRepository{} }
-
-var _ service.InvitationRepository = (*InvitationRepository)(nil)
 
 func (*InvitationRepository) EmailIsMember(ctx context.Context, q database.DBTX, workspaceID, email string) (bool, error) {
 	var n int
@@ -54,14 +52,14 @@ const invitationSelect = `SELECT i.id, i.workspace_id, w.name, u.display_name, i
 	JOIN users u ON u.id = m.user_id
 	JOIN roles r ON r.id = i.role_id AND r.workspace_id = i.workspace_id`
 
-func scanInvitation(r rowScanner) (service.InvitationRow, error) {
-	var v service.InvitationRow
+func scanInvitation(r rowScanner) (model.InvitationRow, error) {
+	var v model.InvitationRow
 	err := r.Scan(&v.ID, &v.WorkspaceID, &v.WorkspaceName, &v.InvitedByName, &v.Email, &v.RoleID, &v.RoleName,
 		&v.ExpiresAt, &v.CreatedAt, &v.Closed)
 	return v, err
 }
 
-func (*InvitationRepository) ListOpen(ctx context.Context, q database.DBTX, workspaceID, now string) ([]service.InvitationRow, error) {
+func (*InvitationRepository) ListOpen(ctx context.Context, q database.DBTX, workspaceID, now string) ([]model.InvitationRow, error) {
 	rows, err := q.QueryContext(ctx,
 		invitationSelect+` WHERE i.workspace_id = $1 AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > $2
 		 ORDER BY i.created_at, i.id`, workspaceID, now)
@@ -69,7 +67,7 @@ func (*InvitationRepository) ListOpen(ctx context.Context, q database.DBTX, work
 		return nil, fmt.Errorf("list invitations: %w", err)
 	}
 	defer rows.Close()
-	out := []service.InvitationRow{}
+	out := []model.InvitationRow{}
 	for rows.Next() {
 		v, err := scanInvitation(rows)
 		if err != nil {
@@ -91,14 +89,14 @@ func (*InvitationRepository) Revoke(ctx context.Context, q database.DBTX, worksp
 	return n > 0, err
 }
 
-func (*InvitationRepository) ByHash(ctx context.Context, q database.DBTX, tokenHash string, lock bool) (service.InvitationRow, error) {
+func (*InvitationRepository) ByHash(ctx context.Context, q database.DBTX, tokenHash string, lock bool) (model.InvitationRow, error) {
 	query := invitationSelect + ` WHERE i.token_hash = $1`
 	if lock {
 		query += ` FOR UPDATE OF i`
 	}
 	v, err := scanInvitation(q.QueryRowContext(ctx, query, tokenHash))
 	if err != nil {
-		return service.InvitationRow{}, fmt.Errorf("invitation by hash: %w", err)
+		return model.InvitationRow{}, fmt.Errorf("invitation by hash: %w", err)
 	}
 	return v, nil
 }

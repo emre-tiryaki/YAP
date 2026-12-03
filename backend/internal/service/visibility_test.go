@@ -77,7 +77,7 @@ func newVisFixture(t *testing.T, e accessEnv, restrictProject, restrictPlan bool
 		if s.MembershipID == owner.MembershipID {
 			continue
 		}
-		if _, err := e.db.Exec(`INSERT INTO task_assignees (workspace_id, task_id, membership_id, assigned_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
+		if _, err := e.db.Exec(e.repos.rebind(`INSERT INTO task_assignees (workspace_id, task_id, membership_id, assigned_at, updated_at) VALUES (?, ?, ?, ?, ?)`),
 			e.workspaceID, f.task.ID, s.MembershipID, nowUTC(), nowUTC()); err != nil {
 			t.Fatalf("assign %s: %v", name, err)
 		}
@@ -95,7 +95,9 @@ func newVisFixture(t *testing.T, e accessEnv, restrictProject, restrictPlan bool
 	return f
 }
 
-func TestVisibilityMatrix(t *testing.T) {
+func TestVisibilityMatrix(t *testing.T) { eachBackend(t, testVisibilityMatrix) }
+
+func testVisibilityMatrix(t *testing.T, rp testRepos) {
 	ctx := context.Background()
 	scenarios := []struct {
 		name                          string
@@ -107,7 +109,7 @@ func TestVisibilityMatrix(t *testing.T) {
 	}
 	for _, sc := range scenarios {
 		t.Run(sc.name, func(t *testing.T) {
-			e := newAccessEnv(t)
+			e := newAccessEnv(t, rp)
 			f := newVisFixture(t, e, sc.restrictProject, sc.restrictPlan)
 			// Project-level reads depend on the project only; everything below
 			// the plan depends on the plan and its project.
@@ -215,8 +217,12 @@ func TestVisibilityMatrix(t *testing.T) {
 // TestInvisibleTargetWritesAreNotFound checks that a write on something the
 // member cannot see says not found, never forbidden.
 func TestInvisibleTargetWritesAreNotFound(t *testing.T) {
+	eachBackend(t, testInvisibleTargetWritesAreNotFound)
+}
+
+func testInvisibleTargetWritesAreNotFound(t *testing.T, rp testRepos) {
 	ctx := context.Background()
-	e := newAccessEnv(t)
+	e := newAccessEnv(t, rp)
 	f := newVisFixture(t, e, true, false)
 	s := f.viewers["not listed"]
 	// The not-listed member holds the member role: task, comment, label and plan rights.
