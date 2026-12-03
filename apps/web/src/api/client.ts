@@ -1,3 +1,11 @@
+import type {
+    Device,
+    Invitation,
+    LoginResult,
+    ServerInfo,
+    SyncState,
+    SyncStatus,
+} from "../types/server";
 import type { ImportCounts, ImportResult } from "../types/account";
 import type {
     AiAttachment,
@@ -312,10 +320,13 @@ type RecentCommentDto = {
 
 export class ApiError extends Error {
     status: number;
+    // The whole error body, for extra fields such as `backup_path`.
+    body: Record<string, unknown>;
 
-    constructor(status: number, message: string) {
+    constructor(status: number, message: string, body: Record<string, unknown> = {}) {
         super(message);
         this.status = status;
+        this.body = body;
     }
 }
 
@@ -338,7 +349,11 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
             typeof body.error === "string"
                 ? body.error
                 : "unknown";
-        throw new ApiError(response.status, code);
+        throw new ApiError(
+            response.status,
+            code,
+            typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {},
+        );
     }
 
     if (response.status === 204) return undefined as T;
@@ -1010,7 +1025,11 @@ export async function readResourceText(
             typeof body.error === "string"
                 ? body.error
                 : "unknown";
-        throw new ApiError(response.status, code);
+        throw new ApiError(
+            response.status,
+            code,
+            typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {},
+        );
     }
     return response.text();
 }
@@ -1471,7 +1490,11 @@ export async function readRepoText(workspaceId: string, resourceId: string, path
             typeof body === "object" && body !== null && "error" in body && typeof body.error === "string"
                 ? body.error
                 : "unknown";
-        throw new ApiError(response.status, code);
+        throw new ApiError(
+            response.status,
+            code,
+            typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {},
+        );
     }
     return response.text();
 }
@@ -1872,7 +1895,11 @@ export async function streamAiChat(
             typeof body.error === "string"
                 ? body.error
                 : "unknown";
-        throw new ApiError(response.status, code);
+        throw new ApiError(
+            response.status,
+            code,
+            typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {},
+        );
     }
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
@@ -2042,4 +2069,152 @@ export async function putAccess(ws: string, projectId: string, access: AccessLis
         body: JSON.stringify(toAccessDto(access)),
     });
     return toAccess(dto);
+}
+
+// Account, sync and invitations (docs/server.md §6).
+
+type ServerInfoDto = {
+    configured: boolean;
+    server_url: string;
+    logged_in: boolean;
+    email: string;
+    user_id: string;
+    needs_resolve: boolean;
+};
+
+export async function getServerInfo(): Promise<ServerInfo> {
+    const d = await request<ServerInfoDto>("/api/server");
+    return {
+        configured: d.configured,
+        serverUrl: d.server_url,
+        loggedIn: d.logged_in,
+        email: d.email,
+        needsResolve: d.needs_resolve,
+    };
+}
+
+type LoginResultDto = { ok?: boolean; needs_resolve?: boolean; backup_path?: string };
+
+function toLoginResult(d: LoginResultDto): LoginResult {
+    return { needsResolve: d.needs_resolve ?? false, backupPath: d.backup_path ?? "" };
+}
+
+export async function registerServer(input: {
+    email: string;
+    password: string;
+    displayName: string;
+}): Promise<LoginResult> {
+    return toLoginResult(
+        await request<LoginResultDto>("/api/server/register", {
+            method: "POST",
+            body: JSON.stringify({
+                email: input.email,
+                password: input.password,
+                display_name: input.displayName,
+            }),
+        }),
+    );
+}
+
+export async function loginServer(input: { email: string; password: string }): Promise<LoginResult> {
+    return toLoginResult(
+        await request<LoginResultDto>("/api/server/login", {
+            method: "POST",
+            body: JSON.stringify(input),
+        }),
+    );
+}
+
+export async function resolveLogin(mode: "merge" | "replace"): Promise<LoginResult> {
+    return toLoginResult(
+        await request<LoginResultDto>("/api/server/login/resolve", {
+            method: "POST",
+            body: JSON.stringify({ mode }),
+        }),
+    );
+}
+
+export async function logoutServer(): Promise<void> {
+    await request<void>("/api/server/logout", { method: "POST" });
+}
+
+type DeviceDto = {
+    id: string;
+    device_name: string;
+    created_at: string;
+    last_used_at: string | null;
+    current: boolean;
+};
+
+export async function listDevices(): Promise<Device[]> {
+    return (await request<DeviceDto[]>("/api/server/devices")).map((d) => ({
+        id: d.id,
+        name: d.device_name,
+        lastUsedAt: d.last_used_at ? new Date(d.last_used_at) : null,
+        current: d.current,
+    }));
+}
+
+export async function revokeDevice(id: string): Promise<void> {
+    await request<void>(`/api/server/devices/${id}`, { method: "DELETE" });
+}
+
+type SyncStatusDto = {
+    state: SyncState;
+    workspaces: {
+        workspace_id: string;
+        state: string;
+        pending: number;
+        rejected: { table: string; reason: string; at: string }[] | null;
+    }[];
+};
+
+export async function getSyncStatus(): Promise<SyncStatus> {
+    const d = await request<SyncStatusDto>("/api/sync/status");
+    return {
+        state: d.state,
+        workspaces: (d.workspaces ?? []).map((w) => ({
+            workspaceId: w.workspace_id,
+            state: w.state,
+            pending: w.pending,
+            rejected: w.rejected ?? [],
+        })),
+    };
+}
+
+export async function createWorkspace(name: string): Promise<{ id: string; name: string; kind: string }> {
+    return request("/api/workspaces", { method: "POST", body: JSON.stringify({ name }) });
+}
+
+type InvitationDto = {
+    id: string;
+    email: string;
+    role_id: string;
+    role_name: string;
+    expires_at: string;
+};
+
+export async function listInvitations(ws: string): Promise<Invitation[]> {
+    return (await request<InvitationDto[]>(`/api/w/${ws}/invitations`)).map((d) => ({
+        id: d.id,
+        email: d.email,
+        roleName: d.role_name,
+        expiresAt: new Date(d.expires_at),
+    }));
+}
+
+// `link` is only set when the server runs in development mail mode.
+export async function createInvitation(
+    ws: string,
+    input: { email: string; roleId: string },
+): Promise<{ link: string | null }> {
+    const d = await request<{ link?: string }>(`/api/w/${ws}/invitations`, {
+        method: "POST",
+        body: JSON.stringify({ email: input.email, role_id: input.roleId }),
+    });
+    return { link: d.link ?? null };
+}
+
+export async function revokeInvitation(ws: string, id: string): Promise<void> {
+    await request<void>(`/api/w/${ws}/invitations/${id}`, { method: "DELETE" });
 }

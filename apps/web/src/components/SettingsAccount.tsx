@@ -8,6 +8,7 @@ import { type UpdateWorkspaceInput } from "../types/workspace";
 import { SettingsGroup } from "./SettingsGroup";
 import { SettingRow } from "./SettingRow";
 import { SettingsData } from "./SettingsData";
+import { SettingsServerAccount } from "./SettingsServerAccount";
 
 export function SettingsAccount() {
     const t = useTranslate();
@@ -49,6 +50,8 @@ export function SettingsAccount() {
                     </>
                 )}
             </SettingsGroup>
+
+            <SettingsServerAccount />
 
             <SettingsData />
         </div>

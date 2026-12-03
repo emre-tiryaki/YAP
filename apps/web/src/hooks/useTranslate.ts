@@ -1,7 +1,7 @@
 import en from "../i18n/en.json";
 import tr from "../i18n/tr.json";
 import type { Language } from "../types/settings";
-import { usePreferences } from "./usePreferences";
+import { getPreferences, usePreferences } from "./usePreferences";
 
 export type TranslationKey = keyof typeof en;
 
@@ -10,6 +10,11 @@ const dictionaries: Record<Language, Record<TranslationKey, string>> = {
   // A key missing from tr.json falls back to English below.
   tr: tr as Record<TranslationKey, string>,
 };
+
+// For code outside React (the global mutation error handler).
+export function translate(key: TranslationKey): string {
+  return dictionaries[getPreferences().language][key] ?? en[key];
+}
 
 export function useTranslate() {
   const { language } = usePreferences();
