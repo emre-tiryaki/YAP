@@ -14,9 +14,26 @@ import (
 	"github.com/emre-tiryaki/YAP/backend/internal/handler"
 	"github.com/emre-tiryaki/YAP/backend/internal/mail"
 	"github.com/emre-tiryaki/YAP/backend/internal/pgrepo"
+	"github.com/emre-tiryaki/YAP/backend/internal/realtime"
 	"github.com/emre-tiryaki/YAP/backend/internal/service"
 	"github.com/emre-tiryaki/YAP/backend/internal/webpages"
 )
+
+// purgeLoop purges old soft-deleted rows at start and then every 24 hours.
+func purgeLoop(ctx context.Context, svc *service.SyncService) {
+	tick := time.NewTicker(24 * time.Hour)
+	defer tick.Stop()
+	for {
+		if err := svc.Purge(ctx, time.Now()); err != nil && ctx.Err() == nil {
+			log.Printf("purge: %v", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -52,7 +69,15 @@ func main() {
 		limiter, cfg.TrustProxy, cfg.MailMode == "log")
 	invH.Register(mux)
 	webpages.New(authSvc, authH.AllowResetConfirm).WithInvitations(invSvc, invH.AllowInfo, invH.AllowAccept).Register(mux)
-	registerWorkspaceRoutes(mux, db, handler.ServerSessions(authSvc, sessionSvc))
+	sessions := handler.ServerSessions(authSvc, sessionSvc)
+	registerWorkspaceRoutes(mux, db, sessions)
+	hub := realtime.NewHub()
+	go realtime.Listen(ctx, cfg.DatabaseURL, hub)
+	syncSvc, err := registerSyncRoutes(ctx, mux, db, sessions, authSvc, sessionSvc, hub)
+	if err != nil {
+		log.Fatalf("sync error: %v", err)
+	}
+	go purgeLoop(ctx, syncSvc)
 	mux.HandleFunc("GET /healthz", handler.Healthz(db))
 
 	srv := &http.Server{

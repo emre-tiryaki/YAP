@@ -36,6 +36,9 @@ var (
 	// ErrRoleInUse means a live membership still uses the role.
 	ErrRoleInUse = errors.New("role in use")
 	ErrForbidden = errors.New("forbidden")
+	// ErrResyncRequired means the pull cursor is older than the purge
+	// watermark: the client must reload the workspace from zero.
+	ErrResyncRequired = errors.New("resync required")
 	// ErrStale means the caller changed an older revision than the stored one.
 	ErrStale = errors.New("stale revision")
 	// ErrTooLarge means a request body exceeded the allowed size.

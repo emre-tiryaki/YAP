@@ -1,13 +1,28 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"net/http"
 
 	"github.com/emre-tiryaki/YAP/backend/internal/handler"
 	"github.com/emre-tiryaki/YAP/backend/internal/pgrepo"
+	"github.com/emre-tiryaki/YAP/backend/internal/realtime"
 	"github.com/emre-tiryaki/YAP/backend/internal/service"
 )
+
+// registerSyncRoutes serves pull, push and the event stream. The returned
+// service also runs the purge job.
+func registerSyncRoutes(ctx context.Context, mux *http.ServeMux, db *sql.DB, sessions handler.SessionFunc,
+	auth *service.AuthService, sessionSvc *service.SesionService, hub *realtime.Hub) (*service.SyncService, error) {
+	repo, err := pgrepo.NewSyncRepository(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+	svc := service.NewSyncService(db, repo)
+	handler.NewSyncHandler(sessions, svc, auth, sessionSvc, hub).Register(mux)
+	return svc, nil
+}
 
 // registerWorkspaceRoutes serves the /api/w/{ws}/... routes of the local app,
 // except resources, repositories and AI, which stay on the device.
