@@ -4,6 +4,7 @@ import {
     FiCommand,
     FiGithub,
     FiInfo,
+    FiMail,
     FiMoon,
     FiSettings,
     FiShield,
@@ -13,6 +14,7 @@ import {
 } from "react-icons/fi";
 import { TbSparkles } from "react-icons/tb";
 import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
+import { PERM } from "../util/permissions";
 import { useTranslate } from "../hooks/useTranslate";
 import type { SettingsSection } from "../types/settings";
 import { Dialog } from "./Dialog";
@@ -22,6 +24,7 @@ import { SettingsAppearance } from "./SettingsAppearance";
 import { SettingsCategories } from "./SettingsCategories";
 import { SettingsGeneral } from "./SettingsGeneral";
 import { SettingsGitHub } from "./SettingsGitHub";
+import { SettingsInvitations } from "./SettingsInvitations";
 import { SettingsMembers } from "./SettingsMembers";
 import { SettingsRoles } from "./SettingsRoles";
 import { SettingsTeams } from "./SettingsTeams";
@@ -39,13 +42,14 @@ const sections: { id: SettingsSection; Icon: IconType }[] = [
     { id: "github", Icon: FiGithub },
     { id: "ai", Icon: TbSparkles },
     { id: "members", Icon: FiUsers },
+    { id: "invitations", Icon: FiMail },
     { id: "roles", Icon: FiShield },
     { id: "teams", Icon: FiUsers },
     { id: "shortcuts", Icon: FiCommand },
 ];
 
 // Team workspaces have no GitHub or AI; only they have members, roles and teams.
-const teamOnly: SettingsSection[] = ["members", "roles", "teams"];
+const teamOnly: SettingsSection[] = ["members", "invitations", "roles", "teams"];
 const personalOnly: SettingsSection[] = ["github", "ai"];
 
 type SettingsModalProps = {
@@ -78,9 +82,10 @@ export function SettingsModal({
 
 function SettingsBody({ initialSection }: { initialSection: SettingsSection }) {
     const t = useTranslate();
-    const { isTeam } = useCurrentWorkspace();
+    const { isTeam, can } = useCurrentWorkspace();
     const visible = sections.filter(({ id }) =>
-        isTeam ? !personalOnly.includes(id) : !teamOnly.includes(id),
+        (isTeam ? !personalOnly.includes(id) : !teamOnly.includes(id)) &&
+        (id !== "invitations" || can(PERM.memberInvite)),
     );
     const [chosen, setActive] = useState<SettingsSection>(initialSection);
     const active = visible.some(({ id }) => id === chosen) ? chosen : "general";
@@ -133,6 +138,7 @@ function SettingsBody({ initialSection }: { initialSection: SettingsSection }) {
                     {active === "github" && <SettingsGitHub />}
                     {active === "ai" && <SettingsAI />}
                     {active === "members" && <SettingsMembers />}
+                    {active === "invitations" && <SettingsInvitations />}
                     {active === "roles" && <SettingsRoles />}
                     {active === "teams" && <SettingsTeams />}
                     {active === "shortcuts" && <SettingsShortcuts />}

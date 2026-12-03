@@ -7,6 +7,7 @@ export type SettingsSection =
   | "github"
   | "ai"
   | "members"
+  | "invitations"
   | "roles"
   | "teams"
   | "shortcuts";
