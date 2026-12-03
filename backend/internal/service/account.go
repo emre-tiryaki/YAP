@@ -128,6 +128,11 @@ func (s *AccountService) WithAI(repo AIResetRepository, keys AIKeyStore, stopper
 	return s
 }
 
+// HasContent reports whether the workspace has a live project or resource.
+func (s *AccountService) HasContent(ctx context.Context, session model.Session) (bool, error) {
+	return s.repo.HasContent(ctx, s.db, session.WorkspaceID)
+}
+
 // exportDocument is the content of data.json.
 type exportDocument struct {
 	Format     string                      `json:"format"`

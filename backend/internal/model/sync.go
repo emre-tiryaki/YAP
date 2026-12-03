@@ -37,3 +37,10 @@ type PushResult struct {
 	Rejected []PushReject
 	Cursor   int64
 }
+
+// LocalAccount is the server account a device is logged in as.
+type LocalAccount struct {
+	UserID    string
+	Email     string
+	ServerURL string
+}

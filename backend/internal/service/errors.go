@@ -36,6 +36,8 @@ var (
 	// ErrRoleInUse means a live membership still uses the role.
 	ErrRoleInUse = errors.New("role in use")
 	ErrForbidden = errors.New("forbidden")
+	// ErrServerUnavailable means the sync server could not be reached.
+	ErrServerUnavailable = errors.New("server unavailable")
 	// ErrResyncRequired means the pull cursor is older than the purge
 	// watermark: the client must reload the workspace from zero.
 	ErrResyncRequired = errors.New("resync required")

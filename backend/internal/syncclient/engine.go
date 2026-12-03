@@ -29,6 +29,10 @@ type TokenStore interface {
 // Engine pushes the personal workspace and pulls every workspace of the
 // account while the device is logged in.
 type Engine struct {
+	// ManualRounds keeps Start from running the loop: tests drive the rounds
+	// themselves with PushOnce, PullOnce and Tick.
+	ManualRounds bool
+
 	db        *sql.DB
 	client    *Client
 	serverURL string
@@ -76,7 +80,11 @@ func (e *Engine) Token() string {
 	return ""
 }
 
-func (e *Engine) SetToken(t string) { e.token.Store(&t) }
+// SetToken changes the token and tells the frontend when that changes the state.
+func (e *Engine) SetToken(t string) {
+	e.token.Store(&t)
+	e.publishState(e.base)
+}
 
 // Resume starts the engine at boot when the device is logged in and its
 // keychain still holds the token.
@@ -102,6 +110,9 @@ func (e *Engine) Start() {
 	e.runMu.Lock()
 	defer e.runMu.Unlock()
 	e.stopLocked()
+	if e.ManualRounds {
+		return
+	}
 	ctx, cancel := context.WithCancel(e.base)
 	done := make(chan struct{})
 	e.cancel, e.done = cancel, done

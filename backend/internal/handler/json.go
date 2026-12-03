@@ -91,6 +91,8 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		writeJSON(w, http.StatusConflict, errorResponse{Error: "conflict"})
 	case errors.Is(err, service.ErrForbidden):
 		writeJSON(w, http.StatusForbidden, errorResponse{Error: "forbidden"})
+	case errors.Is(err, service.ErrServerUnavailable):
+		writeJSON(w, http.StatusBadGateway, errorResponse{Error: "server_unavailable"})
 	default:
 		slog.Error("request failed", "method", r.Method, "path", r.URL.Path, "error", err)
 		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "internal"})

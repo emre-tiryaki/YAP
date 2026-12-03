@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
@@ -18,6 +19,9 @@ type Config struct {
 	// GitHubClientID is the OAuth app used to connect GitHub accounts;
 	// empty turns the GitHub features off.
 	GitHubClientID string
+	// ServerURL is the sync server (for example https://yetanotherplanner.tech);
+	// empty turns the account features off.
+	ServerURL string
 	// OpenBrowser opens the UI after start: on with YAP_OPEN_BROWSER=1 or
 	// when no .env exists.
 	OpenBrowser bool
@@ -51,6 +55,7 @@ func Load() (Config, error) {
 		Port:           getenv("BACKEND_PORT", "8080"),
 		DisplayName:    getenv("DISPLAY_NAME", defaultDisplayName()),
 		GitHubClientID: os.Getenv("GITHUB_CLIENT_ID"),
+		ServerURL:      strings.TrimRight(os.Getenv("SERVER_URL"), "/"),
 		OpenBrowser:    openBrowser,
 	}, nil
 }

@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/emre-tiryaki/YAP/backend/internal/secrets"
 	"github.com/emre-tiryaki/YAP/backend/internal/service"
 	"github.com/emre-tiryaki/YAP/backend/internal/storage"
+	"github.com/emre-tiryaki/YAP/backend/internal/syncclient"
 	"github.com/emre-tiryaki/YAP/backend/internal/webui"
 )
 
@@ -111,6 +113,15 @@ func main() {
 	handler.NewSettingsHandler(identity.Current, settingsSvc).Register(mux)
 	handler.NewAIHandler(identity.Current, aiChatSvc, aiConnSvc).Register(mux)
 	handler.NewAccountHandler(identity.Current, accountSvc).Register(mux)
+
+	keyring := secrets.NewServerKeyring()
+	syncHub := syncclient.NewHub()
+	engine := syncclient.NewEngine(ctx, db, cfg.ServerURL, identity.Current, keyring, syncHub)
+	serverAccountSvc := service.NewServerAccountService(db, repository.NewLocalAccountRepository(), accountSvc, sessionSvc,
+		identity, engine, keyring, cfg.ServerURL, filepath.Join(filepath.Dir(cfg.DBPath), "backups"))
+	handler.NewServerAccountHandler(serverAccountSvc).Register(mux)
+	handler.NewSyncStatusHandler(engine, syncHub).Register(mux)
+	engine.Resume()
 	handler.NewSearchHandler(sessions, service.NewSearchService(db, repository.NewSearchRepository())).Register(mux)
 
 	mux.Handle("/", webui.Handler())
@@ -139,6 +150,7 @@ func main() {
 	if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)
 	}
+	engine.Stop()
 	repositorySvc.Wait()
 	aiChatSvc.Wait()
 }

@@ -94,10 +94,14 @@ func (e *Engine) setError(ctx context.Context, ws string, cause error) {
 		ON CONFLICT (workspace_id) DO UPDATE SET last_error = excluded.last_error`, ws, cause.Error())
 }
 
-// PullWorkspace pulls one workspace into SQLite.
-func (e *Engine) PullWorkspace(ctx context.Context, ws string) error {
+// PullFresh pulls one workspace from zero, also when a cursor of an earlier
+// login is stored (its workspace row may have been deleted locally since).
+func (e *Engine) PullFresh(ctx context.Context, ws string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if _, err := e.db.ExecContext(ctx, `DELETE FROM sync_state WHERE workspace_id = ?`, ws); err != nil {
+		return err
+	}
 	_, err := e.pullWorkspace(ctx, ws)
 	return err
 }
