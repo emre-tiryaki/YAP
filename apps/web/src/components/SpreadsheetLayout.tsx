@@ -4,6 +4,8 @@ import { useChangeTaskStatus } from "../hooks/useChangeTaskStatus";
 import { useDateFormat } from "../hooks/useDateFormat";
 import { useProjectIdentifier } from "../hooks/useProjects";
 import { useUpdateTask } from "../hooks/useTasks";
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
+import { PERM } from "../util/permissions";
 import { useTranslate, type TranslationKey } from "../hooks/useTranslate";
 import type { Status } from "../types/status";
 import type { PlanTask, TaskPropertyKey } from "../types/task";
@@ -206,6 +208,7 @@ function Row({
     const changeStatus = useChangeTaskStatus(projectId, planId, statuses);
     const key = taskKey(useProjectIdentifier(projectId), task.number);
     const isTemp = task.id.startsWith("temp-");
+    const canEdit = useCurrentWorkspace().can(PERM.taskEdit);
     const isDone = task.completedAt !== null;
 
     function cellProps(col: number) {
@@ -349,7 +352,9 @@ function Row({
             </td>
             {columns.map((keyName, index) => (
                 <td key={keyName} {...cellProps(index + 1)}>
-                    {render(keyName)}
+                    <div inert={!canEdit} className="h-full">
+                        {render(keyName)}
+                    </div>
                 </td>
             ))}
         </tr>

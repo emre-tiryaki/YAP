@@ -1,6 +1,8 @@
 import type { HTMLAttributes, KeyboardEvent } from "react";
 import { FiCheckCircle, FiCircle } from "react-icons/fi";
 import { useSortable } from "@dnd-kit/sortable";
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
+import { PERM } from "../util/permissions";
 import { CSS } from "@dnd-kit/utilities";
 import { useProjectIdentifier } from "../hooks/useProjects";
 import { useSetTaskDone } from "../hooks/useTasks";
@@ -34,6 +36,7 @@ type ListRowProps = {
 export function ListRow(props: ListRowProps) {
     const { task, isOverlay, dragId = props.task.id, groupId = "" } = props;
     const isTemp = task.id.startsWith("temp-");
+    const canEdit = useCurrentWorkspace().can(PERM.taskEdit);
     const {
         attributes,
         listeners,
@@ -44,7 +47,7 @@ export function ListRow(props: ListRowProps) {
     } = useSortable({
         id: dragId,
         data: { type: "task", taskId: task.id, groupId },
-        disabled: isOverlay || isTemp,
+        disabled: isOverlay || isTemp || !canEdit,
     });
 
     return (
@@ -56,7 +59,7 @@ export function ListRow(props: ListRowProps) {
             <RowContent
                 {...props}
                 isTemp={isTemp}
-                dragProps={isOverlay || isTemp ? {} : { ...attributes, ...listeners }}
+                dragProps={isOverlay || isTemp || !canEdit ? {} : { ...attributes, ...listeners }}
             />
         </li>
     );

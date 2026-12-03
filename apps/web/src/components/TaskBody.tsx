@@ -8,6 +8,8 @@ import { usePlan } from "../hooks/usePlans";
 import { useProject } from "../hooks/useProjects";
 import { useShortcut } from "../hooks/useShortcut";
 import { useSetTaskDone, useUpdateTask } from "../hooks/useTasks";
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
+import { PERM } from "../util/permissions";
 import { useTranslate } from "../hooks/useTranslate";
 import type { Status } from "../types/status";
 import type { PlanTask, UpdateTaskInput } from "../types/task";
@@ -53,6 +55,7 @@ export function TaskBody({ projectId, planId, task, statuses, full }: TaskBodyPr
     const project = useProject(projectId);
     const plan = usePlan(projectId, planId);
     const update = useUpdateTask();
+    const canEdit = useCurrentWorkspace().can(PERM.taskEdit);
     const setDone = useSetTaskDone(projectId, planId);
     const changeStatus = useChangeTaskStatus(projectId, planId, statuses);
     const [title, setTitle] = useState(task.title);
@@ -138,7 +141,7 @@ export function TaskBody({ projectId, planId, task, statuses, full }: TaskBodyPr
                     aria-checked={isDone}
                     aria-label={t(isDone ? "task.detail.markOpen" : "task.detail.markDone")}
                     title={t(isDone ? "task.detail.markOpen" : "task.detail.markDone")}
-                    disabled={setDone.isPending}
+                    disabled={setDone.isPending || !canEdit}
                     onClick={() => setDone.mutate({ taskId: task.id, done: !isDone })}
                     className={`mt-2 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 transition-colors disabled:cursor-not-allowed ${
                         isDone
@@ -153,6 +156,7 @@ export function TaskBody({ projectId, planId, task, statuses, full }: TaskBodyPr
                     placeholder={t("task.detail.titlePlaceholder")}
                     value={title}
                     rows={1}
+                    readOnly={!canEdit}
                     onChange={(event) =>
                         setTitle(event.target.value.replace(/\n/g, ""))
                     }
@@ -179,7 +183,7 @@ export function TaskBody({ projectId, planId, task, statuses, full }: TaskBodyPr
                 />
             )}
 
-            <div className="flex flex-col gap-1.5">
+            <div inert={!canEdit} className="flex flex-col gap-1.5">
                 <Suspense fallback={<Skeleton className="min-h-40" />}>
                     <MarkdownEditor
                         id="task-detail-description"
@@ -214,6 +218,7 @@ export function TaskBody({ projectId, planId, task, statuses, full }: TaskBodyPr
             {main}
             <aside
                 aria-label={t("task.detail.properties")}
+                inert={!canEdit}
                 className="flex flex-col gap-1 self-start lg:sticky lg:top-0"
             >
                 <TaskPropertyRow
