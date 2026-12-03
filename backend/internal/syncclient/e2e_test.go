@@ -52,7 +52,14 @@ func newWorld(t *testing.T) *world {
 	syncSvc := service.NewSyncService(pg, repo)
 	mux := http.NewServeMux()
 	handler.NewAuthHandler(auth, handler.NewLimiter(), false).Register(mux)
-	handler.NewSyncHandler(handler.ServerSessions(auth, sessionSvc), syncSvc, auth, sessionSvc, realtime.NewHub()).Register(mux)
+	sessions := handler.ServerSessions(auth, sessionSvc)
+	handler.NewSyncHandler(sessions, syncSvc, auth, sessionSvc, realtime.NewHub()).Register(mux)
+	projectRepo, taskRepo := pgrepo.NewProjectRepository(), pgrepo.NewTaskRepository()
+	handler.NewProjectHandler(sessions, service.NewProjectService(pg, projectRepo, pgrepo.NewSettingsRepository()).
+		WithAccess(pgrepo.NewAccessRepository())).Register(mux)
+	handler.NewTaskHandler(sessions, service.NewTaskService(pg, projectRepo, taskRepo, pgrepo.NewTaskActivityRepository())).Register(mux)
+	handler.NewInvitationHandler(sessions, service.NewInvitationService(auth, pgrepo.NewInvitationRepository()), auth,
+		handler.NewLimiter(), false, true).Register(mux)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return &world{t: t, pg: pg, srv: srv, sync: syncSvc}

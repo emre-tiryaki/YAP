@@ -16,6 +16,8 @@ const (
 	pushEvery  = 2 * time.Second
 	pullEvery  = 30 * time.Second
 	sseBackoff = 5 * time.Second
+
+	offlineAfter = 60 * time.Second
 )
 
 // TokenStore keeps the server token outside the database (the OS keychain).
@@ -55,6 +57,9 @@ type Engine struct {
 	offline atomic.Bool
 	busy    atomic.Bool
 
+	lastOK atomic.Int64 // unix nanoseconds of the last answer from the server
+	failed atomic.Bool  // the last call failed (network or 5xx)
+
 	stateMu   sync.Mutex
 	lastState string
 }
@@ -65,7 +70,24 @@ func NewEngine(base context.Context, db *sql.DB, serverURL string, identity func
 	e := &Engine{db: db, serverURL: serverURL, identity: identity, tokens: tokens, hub: hub, base: base,
 		now: time.Now, infos: map[string]*tableInfo{}, nudge: make(chan struct{}, 1)}
 	e.client = NewClient(serverURL, e.Token)
+	e.client.note = e.note
 	return e
+}
+
+// SetClock replaces the clock Offline reads; for tests, call it before use.
+func (e *Engine) SetClock(now func() time.Time) { e.now = now }
+
+func (e *Engine) note(ok bool) {
+	if ok {
+		e.lastOK.Store(e.now().UnixNano())
+	}
+	e.failed.Store(!ok)
+}
+
+// Offline is true when the last server call failed and none succeeded in the
+// last 60 seconds: team workspaces turn read-only.
+func (e *Engine) Offline() bool {
+	return e.failed.Load() && e.now().Sub(time.Unix(0, e.lastOK.Load())) >= offlineAfter
 }
 
 func (e *Engine) Client() *Client { return e.client }

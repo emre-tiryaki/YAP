@@ -106,6 +106,17 @@ func (e *Engine) PullFresh(ctx context.Context, ws string) error {
 	return err
 }
 
+// PullWorkspace pulls one workspace and tells the frontend when it changed.
+func (e *Engine) PullWorkspace(ctx context.Context, ws string) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	changed, err := e.pullWorkspace(ctx, ws)
+	if changed {
+		e.hub.Publish(Event{Kind: "changed", WS: ws})
+	}
+	return err
+}
+
 // PullOnce pulls every workspace of the account and drops the cache of team
 // workspaces the account no longer has.
 func (e *Engine) PullOnce(ctx context.Context) error {

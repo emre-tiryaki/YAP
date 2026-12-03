@@ -44,6 +44,7 @@ type Client struct {
 	http    *http.Client
 	stream  *http.Client // no timeout: the event stream stays open
 	token   func() string
+	note    func(ok bool) // reports whether the server answered (not 5xx); may be nil
 }
 
 func NewClient(baseURL string, token func() string) *Client {
@@ -163,8 +164,10 @@ func (c *Client) request(ctx context.Context, hc *http.Client, method, path stri
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
+		c.report(false)
 		return nil, fmt.Errorf("%w: %v", ErrOffline, err)
 	}
+	c.report(resp.StatusCode < 500)
 	if resp.StatusCode >= 500 {
 		resp.Body.Close()
 		return nil, fmt.Errorf("%w: status %d", ErrOffline, resp.StatusCode)
@@ -178,6 +181,12 @@ func (c *Client) request(ctx context.Context, hc *http.Client, method, path stri
 		return nil, &APIError{Status: resp.StatusCode, Code: e.Error}
 	}
 	return resp, nil
+}
+
+func (c *Client) report(ok bool) {
+	if c.note != nil {
+		c.note(ok)
+	}
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body, out any) error {

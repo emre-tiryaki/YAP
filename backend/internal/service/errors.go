@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/emre-tiryaki/YAP/backend/internal/model"
+	"github.com/emre-tiryaki/YAP/backend/internal/syncclient"
 )
 
 var (
@@ -37,7 +38,12 @@ var (
 	ErrRoleInUse = errors.New("role in use")
 	ErrForbidden = errors.New("forbidden")
 	// ErrServerUnavailable means the sync server could not be reached.
-	ErrServerUnavailable = errors.New("server unavailable")
+	ErrServerUnavailable = syncclient.ErrServerUnavailable
+	// ErrOfflineReadOnly means a team workspace cannot be changed while the
+	// server is unreachable or the device is logged out.
+	ErrOfflineReadOnly = syncclient.ErrOfflineReadOnly
+	// ErrLoginRequired means the action needs a server account on this device.
+	ErrLoginRequired = syncclient.ErrNotLoggedIn
 	// ErrResyncRequired means the pull cursor is older than the purge
 	// watermark: the client must reload the workspace from zero.
 	ErrResyncRequired = errors.New("resync required")

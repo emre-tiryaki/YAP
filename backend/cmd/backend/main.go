@@ -123,13 +123,23 @@ func main() {
 	handler.NewServerAccountHandler(serverAccountSvc).Register(mux)
 	handler.NewSyncStatusHandler(engine, syncHub).Register(mux)
 	engine.Resume()
+	proxy := syncclient.NewProxy(engine)
+	mux.HandleFunc("POST /api/workspaces", handler.CreateTeamWorkspace(proxy))
+	go service.NewLocalPurgeService(db, repository.NewPurgeRepository()).Run(ctx)
 	handler.NewSearchHandler(sessions, service.NewSearchService(db, repository.NewSearchRepository())).Register(mux)
 
 	mux.Handle("/", webui.Handler())
 
+	workspaceKind := func(ctx context.Context, ws string) string {
+		var kind string
+		_ = db.QueryRowContext(ctx, `SELECT kind FROM workspaces WHERE id = ? AND deleted_at IS NULL`, ws).Scan(&kind) // no row: unknown
+		return kind
+	}
+	routed := handler.TeamRouting(workspaceKind, proxy, mux)
+
 	srv := &http.Server{
 		Addr:              "127.0.0.1:" + cfg.Port, // local only: the API has no auth
-		Handler:           handler.LocalOnly(cfg.Port, os.Getenv("YAP_DEV") == "1", mux),
+		Handler:           handler.LocalOnly(cfg.Port, os.Getenv("YAP_DEV") == "1", routed),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
