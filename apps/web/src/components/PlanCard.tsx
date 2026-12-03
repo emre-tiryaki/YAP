@@ -103,7 +103,7 @@ export function PlanCard({ plan }: PlanCardProps) {
                 </div>
             </Link>
             <div className="absolute top-3 right-3">
-                <CardMenu onSelect={setAction} />
+                <CardMenu kind="plan" onSelect={setAction} />
             </div>
             <PlanDialogs
                 plan={plan}

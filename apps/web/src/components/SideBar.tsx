@@ -33,6 +33,8 @@ import {
 } from "../hooks/usePreferences";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useProjects } from "../hooks/useProjects";
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
+import { PERM } from "../util/permissions";
 import { useShortcut } from "../hooks/useShortcut";
 import { useSidebarExpanded } from "../hooks/useSidebarExpanded";
 import { useWorkspace } from "../hooks/useWorkspace";
@@ -86,6 +88,7 @@ export function Sidebar() {
     const { pins } = usePins();
     const projects = useProjects();
     const workspace = useWorkspace();
+    const { can, isTeam } = useCurrentWorkspace();
     const expandedIds = useSidebarExpanded();
     const { sidebarCollapsed, sidebarWidth } = usePreferences();
     // Narrow screens always get the icon rail.
@@ -188,6 +191,7 @@ export function Sidebar() {
                 </Tooltip>
             </div>
 
+            {can(PERM.taskCreate) && (
             <div className="shrink-0 px-2 pb-2">
                 {collapsed ? (
                     <Tooltip label={t("sidebar.newTask")} side="right">
@@ -211,6 +215,7 @@ export function Sidebar() {
                     </Button>
                 )}
             </div>
+            )}
 
             <nav
                 aria-label={t("sidebar.nav.label")}
@@ -231,6 +236,8 @@ export function Sidebar() {
                         active={pathname === `/w/${ws}/tasks`}
                         collapsed={collapsed}
                     />
+                    {!isTeam && (
+                        <>
                     <SidebarNavItem
                         to={`/w/${ws}/assistant`}
                         label={t("sidebar.assistant")}
@@ -251,6 +258,8 @@ export function Sidebar() {
                         }
                         collapsed={collapsed}
                     />
+                        </>
+                    )}
                 </ul>
 
                 {(pins.length > 0 || !collapsed || isPinDragActive) && (

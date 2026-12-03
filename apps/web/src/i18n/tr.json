@@ -1027,5 +1027,6 @@
     "access.roles": "Roller",
     "access.teams": "Takımlar",
     "access.excludesSelf": "Rolünü ya da takımlarından birini seç, yoksa erişimini kaybedersin.",
-    "access.error.excludesSelf": "Bu liste öğeyi senden gizlerdi. Rolünü ya da takımlarından birini ekle."
+    "access.error.excludesSelf": "Bu liste öğeyi senden gizlerdi. Rolünü ya da takımlarından birini ekle.",
+    "card.menu.access": "Erişim"
 }

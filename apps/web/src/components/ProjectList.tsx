@@ -1,3 +1,5 @@
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
+import { PERM } from "../util/permissions";
 import { useTranslate } from "../hooks/useTranslate";
 import type { Project } from "../types/project";
 import { ProjectCard } from "./ProjectCard";
@@ -34,6 +36,7 @@ export function ProjectList({
 }: ProjectListProps) {
     const ws = useWorkspaceId();
     const t = useTranslate();
+    const canCreate = useCurrentWorkspace().can(PERM.projectManage);
     const shown = limit === undefined ? projects : projects.slice(0, limit);
 
     return (
@@ -41,7 +44,7 @@ export function ProjectList({
             <SectionHeader
                 title={t("workspace.projects.title")}
                 href={`/w/${ws}/projects`}
-                onCreate={onCreate}
+                onCreate={canCreate ? onCreate : undefined}
                 extra={
                     onViewChange && (
                         <ViewToggle<ProjectView>
@@ -77,9 +80,11 @@ export function ProjectList({
                     icon={FiFolder}
                     title={t("workspace.projects.empty")}
                     action={
-                        <Button variant="primary" size="lg" onClick={onCreate}>
-                            + {t("workspace.projects.create.title")}
-                        </Button>
+                        canCreate && (
+                            <Button variant="primary" size="lg" onClick={onCreate}>
+                                + {t("workspace.projects.create.title")}
+                            </Button>
+                        )
                     }
                 />
             )}

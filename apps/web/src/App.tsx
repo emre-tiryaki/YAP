@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from "react-router"
 import WorkspaceRedirect from "./pages/WorkspaceRedirect";
+import { useCurrentWorkspace } from "./hooks/useCurrentWorkspace";
 import { useWorkspaceId } from "./hooks/useWorkspaceId";
 import { writeLastWorkspace } from "./util/lastWorkspace";
 import WorkspaceHomePage from "./pages/WorkspaceHomePage"
@@ -52,6 +53,12 @@ function AppLayout() {
     );
 }
 
+// Resources and the AI assistant exist in personal workspaces only.
+function PersonalOnly() {
+    const { isTeam } = useCurrentWorkspace();
+    return isTeam ? <NotFoundPage /> : <Outlet />;
+}
+
 function App() {
     const { language } = usePreferences();
     useEffect(() => {
@@ -74,11 +81,13 @@ function App() {
                   <Route path="projects/:projectId" element={<ProjectDetailPage />} />
                   <Route path="projects/:projectId/plans/:planId" element={<PlanDetailPage />} />
                   <Route path="projects/:projectId/plans/:planId/tasks/:taskId" element={<TaskPage />} />
+                  <Route element={<PersonalOnly />}>
                   <Route path="assistant" element={<AssistantPage />} />
                   <Route path="assistant/:chatId" element={<AssistantPage />} />
                   <Route path="resources" element={<ResourcesPage />} />
                   <Route path="resources/trash" element={<ResourcesPage view="trash" />} />
                   <Route path="resources/:resourceId" element={<ResourcesPage />} />
+                  </Route>
               </Route>
               <Route path="*" element={<NotFoundPage />} />
           </Routes>

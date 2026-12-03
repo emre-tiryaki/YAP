@@ -141,7 +141,7 @@ function RowContent({
             />
             {onAction && !isTemp && (
                 <div className="opacity-0 focus-within:opacity-100 group-hover:opacity-100">
-                    <CardMenu
+                    <CardMenu kind="task"
                         onSelect={onAction}
                         pin={{
                             kind: "task",

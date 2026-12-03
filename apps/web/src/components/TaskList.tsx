@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { useDateFormat } from "../hooks/useDateFormat";
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
+import { PERM } from "../util/permissions";
 import { useTranslate } from "../hooks/useTranslate";
 import type { CardAction } from "../types/cardAction";
 import type { Task } from "../types/task";
@@ -60,6 +62,7 @@ export function TaskList({
     compact = false,
 }: TaskListProps) {
     const ws = useWorkspaceId();
+    const canCreate = useCurrentWorkspace().can(PERM.taskCreate);
     const t = useTranslate();
     const format = useDateFormat();
     const shown = limit === undefined ? tasks : tasks.slice(0, limit);
@@ -98,7 +101,7 @@ export function TaskList({
                 <SectionHeader
                     title={t("workspace.tasks.title")}
                     href={`/w/${ws}/tasks`}
-                    onCreate={onCreate}
+                    onCreate={canCreate ? onCreate : undefined}
                 />
             )}
             {isLoading && (
@@ -114,7 +117,8 @@ export function TaskList({
                     title={emptyMessage ?? t("workspace.tasks.empty")}
                     action={
                         limit === undefined &&
-                        !emptyMessage && (
+                        !emptyMessage &&
+                        canCreate && (
                             <Button
                                 variant="primary"
                                 size="lg"

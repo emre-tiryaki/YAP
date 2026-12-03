@@ -7,6 +7,8 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { FiChevronsLeft, FiEdit2, FiPlus } from "react-icons/fi";
 import { MdDragIndicator } from "react-icons/md";
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
+import { PERM } from "../util/permissions";
 import { useTranslate } from "../hooks/useTranslate";
 import type { CardAction } from "../types/cardAction";
 import type { Status } from "../types/status";
@@ -48,6 +50,7 @@ export function KanbanColumn({
     onOpenTask,
 }: KanbanColumnProps) {
     const t = useTranslate();
+    const canCreateTask = useCurrentWorkspace().can(PERM.taskCreate);
     const { status, tasks } = group;
     const title = group.label;
     const color = group.color ?? "var(--color-fg-placeholder)";
@@ -154,7 +157,7 @@ export function KanbanColumn({
                             <FiChevronsLeft aria-hidden />
                         </button>
                     </Tooltip>
-                    {status && (
+                    {status && canCreateTask && (
                     <Tooltip label={t("plan.task.add")}>
                         <button
                             type="button"
@@ -215,7 +218,7 @@ export function KanbanColumn({
                     )}
                 </ul>
             </SortableContext>
-            {status && (
+            {status && canCreateTask && (
                 <QuickAddTask
                     projectId={projectId}
                     planId={planId}

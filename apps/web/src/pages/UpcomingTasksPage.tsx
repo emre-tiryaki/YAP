@@ -9,6 +9,8 @@ import { CreateTaskForm } from "../components/CreateTaskForm";
 import { useProjects } from "../hooks/useProjects";
 import { useShortcut } from "../hooks/useShortcut";
 import { useUpcomingTasks } from "../hooks/useTasks";
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
+import { PERM } from "../util/permissions";
 import { useTranslate } from "../hooks/useTranslate";
 import type { BreadcrumbItem } from "../types/breadcrumb";
 import { PropertySelect } from "../components/PropertySelect";
@@ -22,6 +24,7 @@ import { useWorkspaceId } from "../hooks/useWorkspaceId";
 export default function UpcomingTasksPage() {
     const ws = useWorkspaceId();
     const t = useTranslate();
+    const { can } = useCurrentWorkspace();
     const projects = useProjects();
     const tasks = useUpcomingTasks();
     const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -61,12 +64,14 @@ export default function UpcomingTasksPage() {
                             onChange={changeFilters}
                             labels={labels.data}
                         />
-                        <HeaderAction
-                            variant="primary"
-                            icon={FiPlus}
-                            label={t("workspace.tasks.create.title")}
-                            onClick={() => setIsCreateOpen(true)}
-                        />
+                        {can(PERM.taskCreate) && (
+                            <HeaderAction
+                                variant="primary"
+                                icon={FiPlus}
+                                label={t("workspace.tasks.create.title")}
+                                onClick={() => setIsCreateOpen(true)}
+                            />
+                        )}
                     </>
                 }
             />

@@ -2,6 +2,8 @@ import { useState } from "react";
 import { FiChevronDown, FiChevronRight, FiPlus } from "react-icons/fi";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useDroppable } from "@dnd-kit/core";
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
+import { PERM } from "../util/permissions";
 import { useTranslate } from "../hooks/useTranslate";
 import type { CardAction } from "../types/cardAction";
 import type { Status } from "../types/status";
@@ -41,6 +43,7 @@ export function ListGroup({
     onOpenTask,
 }: ListGroupProps) {
     const t = useTranslate();
+    const canCreateTask = useCurrentWorkspace().can(PERM.taskCreate);
     const { status, tasks } = group;
     const title = group.label;
     const [isAdding, setIsAdding] = useState(false);
@@ -82,7 +85,7 @@ export function ListGroup({
                 <span className="text-body-xs text-fg-subtle">
                     {tasks.length}
                 </span>
-                {status && (
+                {status && canCreateTask && (
                 <button
                     type="button"
                     onClick={() => {
@@ -132,7 +135,7 @@ export function ListGroup({
                             )}
                         </p>
                     )}
-                    {status && (
+                    {status && canCreateTask && (
                         <QuickAddTask
                             projectId={projectId}
                             planId={planId}

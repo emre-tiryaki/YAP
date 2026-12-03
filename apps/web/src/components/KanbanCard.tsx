@@ -67,7 +67,7 @@ export function KanbanCard({
             </div>
             {onAction && (
                 <div className="absolute top-2 right-2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
-                    <CardMenu
+                    <CardMenu kind="task"
                         onSelect={onAction}
                         pin={{
                             kind: "task",

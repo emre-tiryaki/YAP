@@ -78,7 +78,7 @@ export function ProjectCard({ project, layout = "row" }: ProjectCardProps) {
                     )}
                 </Link>
                 <div className="absolute top-3 right-3">
-                    <CardMenu onSelect={setAction} pin={pin} />
+                    <CardMenu kind="project" onSelect={setAction} pin={pin} />
                 </div>
                 {dialogs}
             </div>
@@ -125,7 +125,7 @@ export function ProjectCard({ project, layout = "row" }: ProjectCardProps) {
                 </span>
             </Link>
             <div className="absolute top-1/2 right-3 -translate-y-1/2">
-                <CardMenu onSelect={setAction} pin={pin} />
+                <CardMenu kind="project" onSelect={setAction} pin={pin} />
             </div>
             {dialogs}
         </div>

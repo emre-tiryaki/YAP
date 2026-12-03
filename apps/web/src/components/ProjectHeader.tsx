@@ -33,7 +33,7 @@ export function ProjectHeader({
                         {project.name}
                     </h1>
                 </div>
-                <CardMenu
+                <CardMenu kind="project"
                     onSelect={setAction}
                     pin={{
                         kind: "project",

@@ -116,8 +116,9 @@ describe("CreateProjectForm", () => {
         await user.type(screen.getByLabelText(en["workspace.projects.create.name"]), "Alpha");
         await user.click(screen.getByRole("button", { name: en["workspace.projects.create.submit"] }));
         await waitFor(() => expect(onDone).toHaveBeenCalledOnce());
-        expect(calls[0].url).toBe("/api/w/ws1/projects");
-        expect(jsonBody(calls[0])).toMatchObject({ name: "Alpha", description: "", icon: "" });
+        const post = calls.find((c) => c.init?.method === "POST")!;
+        expect(post.url).toBe("/api/w/ws1/projects");
+        expect(jsonBody(post)).toMatchObject({ name: "Alpha", description: "", icon: "" });
     });
 
     it("explains an invalid_input error", async () => {

@@ -14,6 +14,8 @@ import { Link } from "react-router";
 import { updatePreferences } from "../hooks/usePreferences";
 import { useSetTaskDone } from "../hooks/useTasks";
 import { pushInfoToast } from "../hooks/useToasts";
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
+import { PERM } from "../util/permissions";
 import { useTranslate } from "../hooks/useTranslate";
 import type { TaskPeekMode } from "../types/settings";
 import type { PlanTask } from "../types/task";
@@ -49,6 +51,7 @@ export function TaskPeekHeader({
 }: TaskPeekHeaderProps) {
     const ws = useWorkspaceId();
     const t = useTranslate();
+    const { can } = useCurrentWorkspace();
     const setDone = useSetTaskDone(projectId, planId);
     const isDone = task.completedAt !== null;
     const fullPage = `/w/${ws}/projects/${projectId}/plans/${planId}/tasks/${task.id}`;
@@ -143,13 +146,17 @@ export function TaskPeekHeader({
                         setDone.mutate({ taskId: task.id, done: !isDone })
                     }
                 />
-                <MenuSeparator />
-                <MenuItem
-                    danger
-                    icon={<FiTrash2 aria-hidden />}
-                    label={t("common.delete")}
-                    onSelect={onDelete}
-                />
+                {can(PERM.taskDelete) && (
+                    <>
+                        <MenuSeparator />
+                        <MenuItem
+                            danger
+                            icon={<FiTrash2 aria-hidden />}
+                            label={t("common.delete")}
+                            onSelect={onDelete}
+                        />
+                    </>
+                )}
             </Menu>
         </div>
     );

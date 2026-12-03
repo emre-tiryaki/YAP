@@ -2,6 +2,8 @@ import { useRef, useState, type FormEvent } from "react";
 import { FiPlus, FiTrash2 } from "react-icons/fi";
 import { ApiError } from "../api/client";
 import { useCreateLabel, useDeleteLabel, useLabels, useUpdateLabel } from "../hooks/useLabels";
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
+import { PERM } from "../util/permissions";
 import { useTranslate } from "../hooks/useTranslate";
 import type { Label, LabelColor } from "../types/label";
 import { labelColors, labelDotClass } from "../util/labelColors";
@@ -21,6 +23,7 @@ type LabelsManagerProps = {
 export function LabelsManager({ projectId }: LabelsManagerProps) {
     const t = useTranslate();
     const labels = useLabels(projectId);
+    const canManage = useCurrentWorkspace().can(PERM.labelManage);
     const create = useCreateLabel(projectId);
     const [name, setName] = useState("");
     const [deleting, setDeleting] = useState<Label | null>(null);
@@ -43,6 +46,7 @@ export function LabelsManager({ projectId }: LabelsManagerProps) {
 
     return (
         <section aria-label={t("label.manager.title")} className="max-w-2xl">
+            {canManage && (
             <form onSubmit={add} className="mb-4 flex items-center gap-2">
                 <input
                     value={name}
@@ -63,6 +67,7 @@ export function LabelsManager({ projectId }: LabelsManagerProps) {
                     {t("label.manager.add")}
                 </Button>
             </form>
+            )}
             <FormError message={errorMessage} />
 
             {labels.isLoading && <Skeleton className="h-24" />}
@@ -79,6 +84,7 @@ export function LabelsManager({ projectId }: LabelsManagerProps) {
                             key={label.id}
                             label={label}
                             projectId={projectId}
+                            readOnly={!canManage}
                             onDelete={() => setDeleting(label)}
                         />
                     ))}
@@ -108,10 +114,12 @@ export function LabelsManager({ projectId }: LabelsManagerProps) {
 function LabelRow({
     label,
     projectId,
+    readOnly,
     onDelete,
 }: {
     label: Label;
     projectId: string;
+    readOnly: boolean;
     onDelete: () => void;
 }) {
     const t = useTranslate();
@@ -143,6 +151,7 @@ function LabelRow({
             <button
                 ref={swatchRef}
                 type="button"
+                disabled={readOnly}
                 onClick={() => setIsPicking(!isPicking)}
                 aria-label={`${t("label.manager.recolor")}: ${label.name}`}
                 aria-haspopup="menu"
@@ -172,6 +181,7 @@ function LabelRow({
             <input
                 value={name}
                 maxLength={50}
+                readOnly={readOnly}
                 onChange={(event) => setName(event.target.value)}
                 onBlur={saveName}
                 onKeyDown={(event) => {
@@ -184,6 +194,7 @@ function LabelRow({
                 aria-label={`${t("label.manager.rename")}: ${label.name}`}
                 className="h-7 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 text-body-xs text-fg hover:border-line focus:border-accent focus:outline-none"
             />
+            {!readOnly && (
             <Button
                 variant="ghost"
                 size="sm"
@@ -192,6 +203,7 @@ function LabelRow({
             >
                 <FiTrash2 aria-hidden />
             </Button>
+            )}
         </li>
     );
 }

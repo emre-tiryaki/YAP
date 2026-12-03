@@ -1027,5 +1027,6 @@
     "access.roles": "Roles",
     "access.teams": "Teams",
     "access.excludesSelf": "Select your role or one of your teams, or you lose access.",
-    "access.error.excludesSelf": "This list would hide the item from you. Add your role or a team of yours."
+    "access.error.excludesSelf": "This list would hide the item from you. Add your role or a team of yours.",
+    "card.menu.access": "Access"
 }
