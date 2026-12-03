@@ -20,6 +20,8 @@ import { SettingsModal } from "./components/SettingsModal";
 import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { Sidebar } from "./components/SideBar";
 import { closeSettings, useSettingsDialog } from "./hooks/useSettingsDialog";
+import { OfflineBanner } from "./components/OfflineBanner";
+import { useServerEvents } from "./hooks/useServerEvents";
 import { NotificationCenter } from "./components/NotificationCenter";
 import { usePreferences } from "./hooks/usePreferences";
 import { useTheme } from "./hooks/useTheme";
@@ -32,10 +34,12 @@ function AppLayout() {
     const settingsSection = useSettingsDialog();
     const workspaceId = useWorkspaceId();
     useEffect(() => writeLastWorkspace(workspaceId), [workspaceId]);
+    useServerEvents();
     return (
         <div className="app-canvas flex h-screen gap-2 p-2">
             <Sidebar />
             <div className="app-frame flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-line bg-surface-1">
+                <OfflineBanner />
                 <ErrorBoundary key={pathname}>
                     <Outlet />
                 </ErrorBoundary>

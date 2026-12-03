@@ -37,7 +37,6 @@ import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
 import { PERM } from "../util/permissions";
 import { useShortcut } from "../hooks/useShortcut";
 import { useSidebarExpanded } from "../hooks/useSidebarExpanded";
-import { useWorkspace } from "../hooks/useWorkspace";
 import type { Pin } from "../types/pin";
 import { hasPinDrag, readPinDrag } from "../util/pinDrag";
 import { Button } from "./Button";
@@ -47,6 +46,8 @@ import { ProfileMenu } from "./ProfileMenu";
 import { SidebarNavItem } from "./SidebarNavItem";
 import { SidebarProjectItem } from "./SidebarProjectItem";
 import { SidebarSection } from "./SidebarSection";
+import { SyncStatusBadge } from "./SyncStatusBadge";
+import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { Tooltip } from "./Tooltip";
 import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
@@ -87,7 +88,6 @@ export function Sidebar() {
     const { pathname } = useLocation();
     const { pins } = usePins();
     const projects = useProjects();
-    const workspace = useWorkspace();
     const { can, isTeam } = useCurrentWorkspace();
     const expandedIds = useSidebarExpanded();
     const { sidebarCollapsed, sidebarWidth } = usePreferences();
@@ -162,9 +162,10 @@ export function Sidebar() {
                 }`}
             >
                 {!collapsed && (
-                    <span className="truncate px-1 text-body-xs font-semibold text-fg">
-                        {workspace.data?.name ?? t("app.name")}
-                    </span>
+                    <div className="flex min-w-0 items-center gap-1">
+                        <WorkspaceSwitcher />
+                        <SyncStatusBadge />
+                    </div>
                 )}
                 <Tooltip
                     label={collapseLabel}
