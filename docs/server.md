@@ -349,7 +349,7 @@ Each step leaves the system working and is reviewable on its own. Every step: te
   - `backend/internal/auth/` (new), `backend/go.mod` (`golang.org/x/crypto`)
   - `backend/internal/service/auth.go`, `backend/internal/pgrepo/account.go` (new)
   - `backend/internal/handler/auth.go`, `handler/ratelimit.go`, server `SessionFunc` from Bearer token (new)
-  - `backend/Dockerfile.server` (new), `.github/workflows/deploy.yml` (new)
+  - `backend/Dockerfile.server` (new), `deploy/` (new)
 - Tests: register, login, wrong password, rate limit, token revocation.
 - Done when: `https://yetanotherplanner.tech/healthz` answers from the VPS.
 
@@ -390,6 +390,6 @@ Each step leaves the system working and is reviewable on its own. Every step: te
 
 ## Rollout
 
-1. Server deployed after Step 6; each later server step redeploys through `deploy.yml`.
+1. Server deployed after Step 6; each later server step is redeployed by hand (see `deploy/README.md`).
 2. Local releases are cut only after Step 10; `SERVER_URL` defaults to `https://yetanotherplanner.tech` in release builds.
 3. Rollback: server — redeploy the previous image tag; local — empty `SERVER_URL`.
