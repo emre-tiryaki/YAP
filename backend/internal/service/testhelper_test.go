@@ -21,9 +21,15 @@ func newTestDB(t *testing.T) (*sql.DB, model.Session) {
 	}
 	t.Cleanup(func() { db.Close() })
 
-	session, err := NewSessionService(db, repository.NewSessionRepository()).Bootstrap(ctx, "tester")
+	session, err := NewSessionService(db, repository.NewSessionRepository(), repository.NewRoleRepository()).Bootstrap(ctx, "tester")
 	if err != nil {
 		t.Fatalf("Bootstrap() error = %v", err)
 	}
 	return db, session
+}
+
+// inWorkspace returns s pointed at another workspace id (same user and role).
+func inWorkspace(s model.Session, workspaceID string) model.Session {
+	s.WorkspaceID = workspaceID
+	return s
 }

@@ -9,10 +9,12 @@ import { useTranslate } from "../hooks/useTranslate";
 import type { BreadcrumbItem } from "../types/breadcrumb";
 import { taskKey } from "../util/taskKey";
 import NotFoundPage from "./NotFoundPage";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 // A task on its own page (/projects/:projectId/plans/:planId/tasks/:taskId):
 // the peek's content in the full layout.
 export default function TaskPage() {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const { projectId = "", planId = "", taskId = "" } = useParams();
     const project = useProject(projectId);
@@ -24,11 +26,11 @@ export default function TaskPage() {
     if (tasks.isSuccess && !task) return <NotFoundPage />;
 
     const breadcrumb: BreadcrumbItem[] = [
-        { label: t("sidebar.projects"), to: "/projects" },
-        { label: project.data?.name ?? "", to: `/projects/${projectId}` },
+        { label: t("sidebar.projects"), to: `/w/${ws}/projects` },
+        { label: project.data?.name ?? "", to: `/w/${ws}/projects/${projectId}` },
         {
             label: plan.data?.name ?? "",
-            to: `/projects/${projectId}/plans/${planId}`,
+            to: `/w/${ws}/projects/${projectId}/plans/${planId}`,
         },
         {
             label: task

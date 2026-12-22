@@ -1,3 +1,5 @@
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
+import { PERM } from "../util/permissions";
 import { useTranslate } from "../hooks/useTranslate";
 import type { Plan } from "../types/plan";
 import { InlineError } from "./InlineError";
@@ -26,12 +28,13 @@ export function PlanList({
     onCreate,
 }: PlanListProps) {
     const t = useTranslate();
+    const canCreate = useCurrentWorkspace().can(PERM.planManage);
 
     return (
         <section>
             <SectionHeader
                 title={t("project.plans.title")}
-                onCreate={onCreate}
+                onCreate={canCreate ? onCreate : undefined}
             />
             {isLoading && (
                 <div aria-busy="true" className={gridClass}>
@@ -52,9 +55,11 @@ export function PlanList({
                     title={t("project.plans.empty")}
                     description={t("project.plans.emptyHint")}
                     action={
-                        <Button variant="primary" size="lg" onClick={onCreate}>
-                            + {t("project.plans.create.title")}
-                        </Button>
+                        canCreate && (
+                            <Button variant="primary" size="lg" onClick={onCreate}>
+                                + {t("project.plans.create.title")}
+                            </Button>
+                        )
                     }
                 />
             )}

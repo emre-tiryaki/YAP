@@ -7,6 +7,7 @@ import { fileCategory } from "../util/resources";
 import { ResourceIcon } from "./ResourceIcon";
 import { TextFileEditor } from "./TextFileEditor";
 import { Button } from "./Button";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 type FilePreviewProps = {
     resource: Resource;
@@ -16,9 +17,10 @@ type FilePreviewProps = {
 // Shows a file the way its type allows: an editor for text, a viewer for
 // images, PDFs, audio and video, and a download for the rest.
 export function FilePreview({ resource, onDownload }: FilePreviewProps) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const category = fileCategory(resource);
-    const url = resourceContentUrl(resource);
+    const url = resourceContentUrl(ws, resource);
     const readOnly = resource.trashedAt !== null;
 
     switch (category) {

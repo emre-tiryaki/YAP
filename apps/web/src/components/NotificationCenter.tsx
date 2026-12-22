@@ -19,6 +19,7 @@ import {
     taskNotifications,
     writeCommentsSince,
 } from "../util/notifications";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 // How often due dates are checked and new comments fetched.
 const pollMs = 60_000;
@@ -37,6 +38,7 @@ const icons: Record<AppNotificationKind, { Icon: IconType; tone: string }> = {
 // settings ask for: in the app, plus as system notifications while the tab
 // is in the background (when the browser allows them).
 export function NotificationCenter() {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const { locale } = useDateFormat();
     const navigate = useNavigate();
@@ -66,9 +68,9 @@ export function NotificationCenter() {
         const now = new Date();
         const items: AppNotification[] = [];
         if (tasks.data)
-            items.push(...taskNotifications(tasks.data, notify, now, t, locale));
+            items.push(...taskNotifications(ws, tasks.data, notify, now, t, locale));
         if (notify.comments && comments.data && comments.data.length > 0) {
-            items.push(...comments.data.map((c) => commentNotification(c, t)));
+            items.push(...comments.data.map((c) => commentNotification(ws, c, t)));
             const latest = comments.data[comments.data.length - 1].createdAt;
             const since = readCommentsSince();
             if (!since || latest > since) writeCommentsSince(latest);
@@ -96,7 +98,7 @@ export function NotificationCenter() {
             }
         }
         if (notify.sound) playNotificationSound();
-    }, [notify, tasks.data, comments.data, tick, t, locale, navigate]);
+    }, [notify, tasks.data, comments.data, tick, t, locale, navigate, ws]);
 
     return <Toasts />;
 }

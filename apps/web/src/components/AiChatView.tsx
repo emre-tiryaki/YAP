@@ -20,6 +20,7 @@ import { AiMessage } from "./AiMessage";
 import { EmptyState } from "./EmptyState";
 import { InlineError } from "./InlineError";
 import { Skeleton } from "./Skeleton";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 // One chat, or (chatId null) the empty page for a new one.
 export function AiChatView({ chatId }: { chatId: string | null }) {
@@ -60,6 +61,7 @@ export function AiChatView({ chatId }: { chatId: string | null }) {
 type AiChatBodyProps = { chatId: string | null; detail: AiChatDetail | null };
 
 function AiChatBody({ chatId, detail }: AiChatBodyProps) {
+    const ws = useWorkspaceId();
     const navigate = useNavigate();
     const id = chatId ?? "";
     const [choice, setChoice] = useAiModelChoiceFor(detail);
@@ -99,7 +101,7 @@ function AiChatBody({ chatId, detail }: AiChatBodyProps) {
         };
         if (chatId === null) {
             const result = await create.mutateAsync(input);
-            void navigate(`/assistant/${result.chat.id}`);
+            void navigate(`/w/${ws}/assistant/${result.chat.id}`);
         } else {
             await send.mutateAsync(input);
         }

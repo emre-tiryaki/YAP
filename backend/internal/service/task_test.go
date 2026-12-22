@@ -15,7 +15,7 @@ func TestTaskCreateErrors(t *testing.T) {
 	projects := NewProjectService(db, projectRepo, repository.NewSettingsRepository())
 	tasks := NewTaskService(db, projectRepo, repository.NewTaskRepository(), repository.NewTaskActivityRepository())
 
-	project, err := projects.Create(context.Background(), session.WorkspaceID, CreateProjectInput{Name: "Backend"})
+	project, err := projects.Create(context.Background(), session, CreateProjectInput{Name: "Backend"})
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}
@@ -48,7 +48,7 @@ func TestTaskUpcomingOrdersByDueDateWithUndatedLast(t *testing.T) {
 	projects := NewProjectService(db, projectRepo, repository.NewSettingsRepository())
 	tasks := NewTaskService(db, projectRepo, repository.NewTaskRepository(), repository.NewTaskActivityRepository())
 
-	project, err := projects.Create(ctx, session.WorkspaceID, CreateProjectInput{Name: "Backend"})
+	project, err := projects.Create(ctx, session, CreateProjectInput{Name: "Backend"})
 	if err != nil {
 		t.Fatalf("Creat() error = %v", err)
 	}

@@ -1,7 +1,9 @@
 import type { SyntheticEvent } from "react";
-import { FiEdit2, FiMoreVertical, FiTrash2, FiType } from "react-icons/fi";
+import { FiEdit2, FiLock, FiMoreVertical, FiTrash2, FiType } from "react-icons/fi";
 import { TbPin, TbPinnedOff } from "react-icons/tb";
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
 import { togglePin, usePins } from "../hooks/usePins";
+import { PERM } from "../util/permissions";
 import { useTranslate } from "../hooks/useTranslate";
 import type { CardAction } from "../types/cardAction";
 import type { Pin } from "../types/pin";
@@ -9,6 +11,8 @@ import { Menu } from "./Menu";
 import { MenuItem } from "./MenuItem";
 
 type CardMenuProps = {
+    // Decides which permissions the actions need.
+    kind: "project" | "plan" | "task";
     onSelect: (action: CardAction) => void;
     // When given, the menu also offers pinning the card to the sidebar.
     pin?: Pin;
@@ -17,6 +21,7 @@ type CardMenuProps = {
 const items = [
     { action: "rename", label: "card.menu.rename", Icon: FiType },
     { action: "edit", label: "card.menu.edit", Icon: FiEdit2 },
+    { action: "access", label: "card.menu.access", Icon: FiLock },
     { action: "delete", label: "card.menu.delete", Icon: FiTrash2 },
 ] as const;
 
@@ -26,10 +31,18 @@ function stop(event: SyntheticEvent) {
     event.stopPropagation();
 }
 
-export function CardMenu({ onSelect, pin }: CardMenuProps) {
+export function CardMenu({ kind, onSelect, pin }: CardMenuProps) {
     const t = useTranslate();
+    const { can, isTeam } = useCurrentWorkspace();
+    const visible = items.filter(({ action }) =>
+        action === "delete"
+            ? can(`${kind}.delete`)
+            : can(kind === "task" ? PERM.taskEdit : `${kind}.manage`) &&
+              (action !== "access" || (isTeam && kind !== "task")),
+    );
     const { isPinned } = usePins();
     const pinned = pin !== undefined && isPinned(pin.kind, pin.id);
+    if (visible.length === 0 && !pin) return null;
 
     return (
         <div
@@ -60,7 +73,7 @@ export function CardMenu({ onSelect, pin }: CardMenuProps) {
                         onSelect={() => togglePin(pin)}
                     />
                 )}
-                {items.map(({ action, label, Icon }) => (
+                {visible.map(({ action, label, Icon }) => (
                     <MenuItem
                         key={action}
                         icon={<Icon aria-hidden />}

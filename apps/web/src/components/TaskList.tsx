@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { useDateFormat } from "../hooks/useDateFormat";
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
+import { PERM } from "../util/permissions";
 import { useTranslate } from "../hooks/useTranslate";
 import type { CardAction } from "../types/cardAction";
 import type { Task } from "../types/task";
@@ -12,6 +14,7 @@ import { ViewAllLink } from "./ViewAllLink";
 import { FiCheckSquare } from "react-icons/fi";
 import { Button } from "./Button";
 import { EmptyState } from "./EmptyState";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 type TaskListProps = {
     tasks: Task[];
@@ -58,6 +61,8 @@ export function TaskList({
     hideHeader = false,
     compact = false,
 }: TaskListProps) {
+    const ws = useWorkspaceId();
+    const canCreate = useCurrentWorkspace().can(PERM.taskCreate);
     const t = useTranslate();
     const format = useDateFormat();
     const shown = limit === undefined ? tasks : tasks.slice(0, limit);
@@ -95,8 +100,8 @@ export function TaskList({
             {!hideHeader && (
                 <SectionHeader
                     title={t("workspace.tasks.title")}
-                    href="/tasks"
-                    onCreate={onCreate}
+                    href={`/w/${ws}/tasks`}
+                    onCreate={canCreate ? onCreate : undefined}
                 />
             )}
             {isLoading && (
@@ -112,7 +117,8 @@ export function TaskList({
                     title={emptyMessage ?? t("workspace.tasks.empty")}
                     action={
                         limit === undefined &&
-                        !emptyMessage && (
+                        !emptyMessage &&
+                        canCreate && (
                             <Button
                                 variant="primary"
                                 size="lg"
@@ -212,7 +218,7 @@ export function TaskList({
             )}
 
             {shown.length < tasks.length && (
-                <ViewAllLink href="/tasks" total={tasks.length} />
+                <ViewAllLink href={`/w/${ws}/tasks`} total={tasks.length} />
             )}
 
             {openTask && (

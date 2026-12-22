@@ -23,6 +23,7 @@ import type { BreadcrumbItem } from "../types/breadcrumb";
 import type { Resource, ResourceViewMode } from "../types/resource";
 import type { DroppedItems } from "../util/resourceDrag";
 import { childrenOf, formatSize, indexResources, pathTo, type ResourceIndex } from "../util/resources";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 const WIDTH_KEY = "yap.resources.treeWidth";
 const VIEW_KEY = "yap.resources.view";
@@ -36,6 +37,7 @@ function clampWidth(width: number) {
 type Tab = "content" | "activity" | "tasks";
 
 export default function ResourcesPage({ view = "browse" }: { view?: "browse" | "trash" }) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const navigate = useNavigate();
     const { resourceId = "" } = useParams();
@@ -67,10 +69,10 @@ export default function ResourcesPage({ view = "browse" }: { view?: "browse" | "
 
     const folderPath = pathTo(index, current?.trashedAt ? null : (current?.id ?? null));
     const breadcrumb: BreadcrumbItem[] = [
-        { label: t("resources.title"), to: "/resources" },
-        ...(view === "trash" ? [{ label: t("resources.trash"), to: "/resources/trash" }] : []),
-        ...folderPath.map((r) => ({ label: r.name, to: `/resources/${r.id}` })),
-        ...(current?.trashedAt ? [{ label: current.name, to: `/resources/${current.id}` }] : []),
+        { label: t("resources.title"), to: `/w/${ws}/resources` },
+        ...(view === "trash" ? [{ label: t("resources.trash"), to: `/w/${ws}/resources/trash` }] : []),
+        ...folderPath.map((r) => ({ label: r.name, to: `/w/${ws}/resources/${r.id}` })),
+        ...(current?.trashedAt ? [{ label: current.name, to: `/w/${ws}/resources/${current.id}` }] : []),
     ];
 
     let body: ReactNode;
@@ -112,7 +114,7 @@ export default function ResourcesPage({ view = "browse" }: { view?: "browse" | "
                 onModeChange={changeMode}
                 menuItems={menuItems}
                 onDrop={handleDrop}
-                onOpen={(r) => void navigate(`/resources/${r.id}`)}
+                onOpen={(r) => void navigate(`/w/${ws}/resources/${r.id}`)}
             />
         );
     }

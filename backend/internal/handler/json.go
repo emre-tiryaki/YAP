@@ -65,14 +65,38 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		writeJSON(w, http.StatusBadGateway, errorResponse{Error: "ai_rejected"})
 	case errors.Is(err, service.ErrGitMissing):
 		writeJSON(w, http.StatusConflict, errorResponse{Error: "git_missing"})
+	case errors.Is(err, service.ErrEmailTaken):
+		writeJSON(w, http.StatusConflict, errorResponse{Error: "email_taken"})
+	case errors.Is(err, service.ErrInvalidCredentials):
+		writeJSON(w, http.StatusUnauthorized, errorResponse{Error: "invalid_credentials"})
+	case errors.Is(err, service.ErrUnauthenticated):
+		writeJSON(w, http.StatusUnauthorized, errorResponse{Error: "unauthenticated"})
+	case errors.Is(err, service.ErrResetInvalid):
+		writeJSON(w, http.StatusGone, errorResponse{Error: "reset_invalid"})
+	case errors.Is(err, service.ErrResyncRequired):
+		writeJSON(w, http.StatusGone, errorResponse{Error: "resync_required"})
+	case errors.Is(err, service.ErrInvitationInvalid):
+		writeJSON(w, http.StatusGone, errorResponse{Error: "invitation_invalid"})
 	case errors.Is(err, service.ErrInvalidInput):
 		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "invalid_input"})
 	case errors.Is(err, service.ErrNotFound):
 		writeJSON(w, http.StatusNotFound, errorResponse{Error: "not_found"})
+	case errors.Is(err, service.ErrAccessListExcludesSelf):
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "access_list_excludes_self"})
+	case errors.Is(err, service.ErrLastOwner):
+		writeJSON(w, http.StatusConflict, errorResponse{Error: "last_owner"})
+	case errors.Is(err, service.ErrRoleInUse):
+		writeJSON(w, http.StatusConflict, errorResponse{Error: "role_in_use"})
 	case errors.Is(err, service.ErrConflict):
 		writeJSON(w, http.StatusConflict, errorResponse{Error: "conflict"})
 	case errors.Is(err, service.ErrForbidden):
 		writeJSON(w, http.StatusForbidden, errorResponse{Error: "forbidden"})
+	case errors.Is(err, service.ErrOfflineReadOnly):
+		writeJSON(w, http.StatusServiceUnavailable, errorResponse{Error: "offline_read_only"})
+	case errors.Is(err, service.ErrLoginRequired):
+		writeJSON(w, http.StatusConflict, errorResponse{Error: "login_required"})
+	case errors.Is(err, service.ErrServerUnavailable):
+		writeJSON(w, http.StatusBadGateway, errorResponse{Error: "server_unavailable"})
 	default:
 		slog.Error("request failed", "method", r.Method, "path", r.URL.Path, "error", err)
 		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "internal"})

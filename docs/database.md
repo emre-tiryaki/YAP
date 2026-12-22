@@ -6,12 +6,93 @@
 erDiagram
     direction LR
     accounts {
-        TEXT id PK
-        TEXT user_id UK
+        TEXT user_id PK, FK
         TEXT email UK
         TEXT password_hash
         DATETIME created_at
-    }                
+    }
+
+    device_tokens {
+        TEXT id PK
+        TEXT user_id FK
+        TEXT token_hash UK
+        TEXT device_name
+        DATETIME created_at
+        DATETIME last_used_at
+        DATETIME revoked_at
+    }
+
+    password_resets {
+        TEXT token_hash PK
+        TEXT user_id FK
+        DATETIME expires_at
+        DATETIME used_at
+    }
+
+    workspace_sync {
+        TEXT workspace_id PK, FK
+        INTEGER last_seq
+        INTEGER access_epoch
+        INTEGER purged_before_seq
+    }
+
+    roles {
+        TEXT id PK
+        TEXT workspace_id FK
+        TEXT name
+        TEXT system_key
+        TEXT permissions
+        DATETIME created_at
+        DATETIME updated_at
+        DATETIME deleted_at
+    }
+
+    project_access {
+        TEXT id PK
+        TEXT workspace_id FK
+        TEXT project_id FK
+        TEXT role_id FK
+        TEXT team_id FK
+        DATETIME created_at
+        DATETIME updated_at
+        DATETIME removed_at
+    }
+
+    plan_access {
+        TEXT id PK
+        TEXT workspace_id FK
+        TEXT plan_id FK
+        TEXT role_id FK
+        TEXT team_id FK
+        DATETIME created_at
+        DATETIME updated_at
+        DATETIME removed_at
+    }
+
+    sync_outbox {
+        TEXT table_name
+        TEXT row_pk
+        DATETIME queued_at
+    }
+
+    sync_apply {
+        INTEGER active
+    }
+
+    sync_state {
+        TEXT workspace_id PK, FK
+        INTEGER cursor
+        INTEGER access_epoch
+        DATETIME last_pull_at
+        TEXT last_error
+    }
+
+    sync_rejected {
+        TEXT table_name
+        TEXT row_pk
+        TEXT reason
+        DATETIME at
+    }
 
     users {
         TEXT id PK, FK
@@ -33,7 +114,7 @@ erDiagram
         TEXT id PK
         TEXT user_id FK
         TEXT workspace_id FK
-        TEXT role
+        TEXT role_id FK
         DATETIME joined_at
         DATETIME left_at
         DATETIME updated_at
@@ -64,7 +145,7 @@ erDiagram
         TEXT workspace_id FK
         TEXT invited_by FK
         TEXT email
-        TEXT role
+        TEXT role_id FK
         TEXT token_hash UK
         DATETIME expires_at
         DATETIME accepted_at
@@ -80,6 +161,7 @@ erDiagram
         TEXT icon
         TEXT identifier
         INTEGER next_task_number
+        INTEGER restricted
         DATETIME created_at
         DATETIME updated_at
         DATETIME archived_at
@@ -199,6 +281,7 @@ erDiagram
         TEXT name
         TEXT description
         TEXT icon
+        INTEGER restricted
         DATETIME created_at
         DATETIME updated_at
         DATETIME archived_at
@@ -206,6 +289,19 @@ erDiagram
     }
 
     accounts ||--|| users : "has profile"
+    users ||--o{ device_tokens : "signs in with"
+    users ||--o{ password_resets : "requests"
+    workspaces ||--|| workspace_sync : "counts changes"
+    workspaces ||--o{ roles : "defines"
+    roles ||--o{ memberships : "grants"
+    roles ||--o{ invitations : "offered"
+    projects ||--o{ project_access : "restricted to"
+    plans ||--o{ plan_access : "restricted to"
+    roles ||--o{ project_access : "listed in"
+    roles ||--o{ plan_access : "listed in"
+    teams ||--o{ project_access : "listed in"
+    teams ||--o{ plan_access : "listed in"
+    workspaces ||--o| sync_state : "tracks (local)"
     users ||--o{ memberships : "joins"
     workspaces ||--o{ memberships : "contains"
     workspaces ||--o{ teams : "contains"
@@ -266,8 +362,8 @@ The same logical schema exists in two physical databases.
 |          | Local                                                                                                      | Server                                                   |
 | -------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
 | Engine   | SQLite (`modernc.org/sqlite`, `database/sql`, no ORM (Object-Relational Mapping))                          | PostgreSQL                                               |
-| Scope    | The user's own device                                                                                      | Team workspaces, accounts, invitations, synchronization |
-| Tables   | users, workspaces, memberships, teams, team_members, projects, project_teams, plans, statuses, tasks, task_assignees, task_comments, task_events, task_relations, labels, task_labels, resources, task_resources, resource_events, resource_repositories, repository_checkouts, repository_clones, user_settings, ai_connections, ai_chats, ai_messages, ai_message_attachments | All local tables except repository_checkouts and repository_clones, plus accounts and invitations |
+| Scope    | The user's own device                                                                                      | Team workspaces, personal workspace sync, accounts, invitations |
+| Tables   | users, workspaces, roles, memberships, teams, team_members, projects, project_teams, project_access, plans, plan_access, statuses, tasks, task_assignees, task_comments, task_events, task_relations, labels, task_labels, resources, task_resources, resource_events, resource_repositories, repository_checkouts, repository_clones, user_settings, ai_connections, ai_chats, ai_messages, ai_message_attachments, sync_outbox, sync_apply, sync_state, sync_rejected | Synchronized tables (see section 7), plus accounts, device_tokens, invitations, password_resets, workspace_sync. No resource, AI or repository tables (not synchronized in v1) and no `sync_*` tables. |
 
 DDL (Data Definition Language) is maintained in two separate directories: `migrations/sqlite` and `migrations/postgres`. The logical schema is the same; only type mappings and language-specific differences vary.
 
@@ -279,11 +375,12 @@ Assumption: For workspaces where `kind = team`, the server is the source of trut
 | ---------- | ---------- |
 | User       | Identity. Even a user without an account has a user record. When an account is created, `users.id` remains unchanged, so the IDs of records associated with that user never need to be rewritten. |
 | Account    | Login credentials (email address and password hash). Exists only on the server and is not synchronized. A user can have at most one account. |
-| Workspace  | Authorization and synchronization boundary. A `personal` workspace has a single member and works without an account. A `team` workspace supports multiple members. Every synchronized row carries a `workspace_id`. |
-| Membership | A user's role in a workspace: `owner`, `admin`, `member`, or `viewer`. Leaving a workspace is recorded using `left_at`; the row is not deleted. |
+| Workspace  | Authorization and synchronization boundary. A `personal` workspace has a single member and works without an account; it is never shared. A `team` workspace supports multiple members. Every synchronized row carries a `workspace_id`. |
+| Role       | A named set of permissions inside a workspace (`roles.permissions`, a sorted JSON array from the fixed list in `docs/server.md` section 4). `owner` is fixed; `admin`, `member` and `viewer` are editable seed roles (`roles.system_key`); more roles can be added. |
+| Membership | A user's role in a workspace (`role_id`). Leaving a workspace is recorded using `left_at`; the row is not deleted. |
 | Team       | A permanent group of people within a workspace (Backend, Frontend, Mobile). Teams are flat; nested teams are not supported. |
-| Project    | A unit of work belonging to a workspace. It is associated with one or more teams and contains one or more plans. |
-| Plan       | A board inside a project. `team_id IS NULL` means the plan covers the whole project; otherwise it belongs to one team of that project. Statuses and tasks belong to a plan. |
+| Project    | A unit of work belonging to a workspace. It is associated with one or more teams and contains one or more plans. It can be restricted (`restricted = 1`) to the roles and teams listed in `project_access`. |
+| Plan       | A board inside a project. `team_id IS NULL` means the plan covers the whole project; otherwise it belongs to one team of that project. Statuses and tasks belong to a plan. A plan can be restricted like a project (`plan_access`); a task inherits the visibility of its plan. |
 | Status     | A Kanban column belonging to a plan. The `category` field labels the column: `todo`, `in_progress`, or `done`. It does not decide whether a task is finished; `tasks.completed_at` does. |
 | Task       | A unit of work within a plan and a status. The owning team is derived from the plan. |
 | Subtask    | A task with `parent_id` set. Subtasks are one level deep. A subtask in its parent's plan is shown inside the parent (as a checklist item) rather than on the board; a subtask in another plan is that plan's share of the work and stays on that plan's board. |
@@ -321,6 +418,7 @@ Rules:
 | Synchronized tables | All of them carry `workspace_id` and `updated_at`. |
 | SQLite | `PRAGMA foreign_keys = ON` is specified as a DSN (Data Source Name) parameter, and tables are defined as `STRICT`. |
 | Email | Stored in lowercase-normalized form. |
+| Server sequence | PostgreSQL only: every synchronized table carries `server_seq BIGINT`, stamped by the writing transaction (section 7). SQLite never writes it. |
 
 ## 4. Consistency Rules
 
@@ -357,6 +455,11 @@ Rules:
 | Plan names are unique within a project and team scope. | Partial unique index on `(project_id, COALESCE(team_id, ''), name) WHERE deleted_at IS NULL`. |
 | Team names are unique within a workspace. | Partial unique index: `WHERE deleted_at IS NULL`. |
 | A user can have only one membership in a given workspace. | Unique constraint on `(workspace_id, user_id)`. |
+| A membership has a role of its own workspace. | `memberships (role_id, workspace_id)` → `roles (id, workspace_id)`. |
+| A role name is unique within a workspace; system keys are valid. | Partial unique index on `roles (workspace_id, name) WHERE deleted_at IS NULL`; `roles.system_key` is `NULL` or `CHECK IN ('owner','admin','member','viewer')`, and a partial unique index on `roles (workspace_id, system_key) WHERE system_key IS NOT NULL` allows one seed role of each kind per workspace. |
+| An access row names exactly one of a role or a team, both of the same workspace as the project or plan. | `CHECK ((role_id IS NULL) <> (team_id IS NULL))`; composite foreign keys on `(project_id / plan_id, workspace_id)`, `(role_id, workspace_id)` and `(team_id, workspace_id)`. Each row has its own `id` (primary key, the sync row key); partial unique indexes on `(project_id / plan_id, role_id)` and `(project_id / plan_id, team_id)` stop duplicate entries. Re-adding clears `removed_at` instead of inserting. |
+| PostgreSQL only: a pushed batch can be applied in any order. | Foreign keys are `DEFERRABLE INITIALLY DEFERRED`, checked at commit of the batch transaction. |
+| PostgreSQL only: one account per user, one email per account, unique tokens. | `accounts.user_id` primary key, unique `email`, unique `device_tokens.token_hash`. |
 | Enum values must be valid. | `CHECK` constraint. |
 
 ### 4.2 Rules Enforced by the Service Layer
@@ -366,7 +469,16 @@ All of these rules are protected by unit tests.
 | Rule | Notes |
 | ---- | ----- |
 | Each user can have one `personal` workspace. | Teams cannot be created in a `personal` workspace. |
-| The last `owner` cannot leave or have their role downgraded. | |
+| The last `owner` cannot leave, be removed or have their role downgraded. | Counted among members without `left_at`; the change fails with `last_owner` (conflict, 409). |
+| Only an `owner` may grant the `owner` role, change an owner's role or remove an owner. | Otherwise an admin with `member.manage` could make themselves owner; the change fails with `ErrForbidden` (403). |
+| Leaving or removing a member closes their team and task assignments. | In the same transaction `team_members` and `task_assignees` of that membership get `removed_at`. |
+| The `owner` role is immutable and cannot be deleted. | Role update and delete reject `system_key = 'owner'`. |
+| A role that is in use cannot be deleted. | A live membership or open invitation with that `role_id` makes the delete fail with `role_in_use` (conflict, 409). Otherwise the role gets `deleted_at`. |
+| Every write method starts with a permission check. | `require(session, perm)` from the fixed permission list; a missing permission is `ErrForbidden` (403). In a personal workspace the user is `owner`. |
+| A restricted access list must contain the actor. | Making a project or plan restricted (or editing its list) must include the actor's role or one of the actor's teams, unless the actor is `owner` or has `access.bypass`; otherwise `access_list_excludes_self` (invalid input, 400). Nobody can create something they cannot see. |
+| Invisible rows read as not found. | A restricted project or plan is visible only to `owner`, roles with `access.bypass`, and members whose role or team is in its access list; tasks, comments, events and labels follow their plan or project. Lists, search, pull queries and single `Get` calls all filter through one shared visibility subquery; an invisible item is `ErrNotFound` (404), never `forbidden`. |
+| A personal workspace never has other members. | Invitations, extra memberships, teams and restricted access cannot be created in a `personal` workspace; only the owner may push to it. |
+| Changing visibility bumps the access epoch. | A change to a role's permissions, an access list, a member's role or teams, or a task moving to a plan with other access increments `workspace_sync.access_epoch` in the same transaction (server). |
 | A member who has left (`left_at` is set) cannot be assigned to a team or a task. | When a member leaves, the corresponding `team_members` and `task_assignees` rows are closed within the same transaction. |
 | A subtask cannot create a cycle. | Subtasks are one level deep: a subtask cannot get subtasks of its own (rejected as invalid input), which also rules out cycles on creation. |
 | Creating a subtask. | It goes into the parent's plan, in the plan's first `todo` status, and the creator is assigned, like any new task. The parent must exist and not be deleted. |
@@ -419,14 +531,17 @@ All of these rules are protected by unit tests.
 | Table          | Location | Purpose | Notes |
 | -------------- | -------- | ------- | ----- |
 | users          | Both     | Identity and display name | Does not contain email addresses, so user records can be safely synchronized to devices. |
-| accounts       | Server   | Email address and password hash | Primary key is `user_id`; one-to-one relationship with `users`. |
+| accounts       | Server   | Email address and password hash | Primary key is `user_id`; one-to-one relationship with `users`. `password_hash` is argon2id. |
 | workspaces     | Both     | Authorization and synchronization boundary | `kind` cannot be changed after creation. |
-| memberships    | Both     | Role connecting a user to a workspace | `created_by` and assignments reference this table. |
+| memberships    | Both     | Role connecting a user to a workspace | `role_id` points to `roles`; `created_by` and assignments reference this table. |
+| roles          | Both     | Named permission sets of a workspace | Synchronized. `permissions` is a sorted JSON array validated by the service; `system_key` marks the four seed roles; soft-deleted with `deleted_at`. |
+| project_access | Both     | Roles and teams that may see a restricted project | Synchronized. `id` is the row key. Used only while `projects.restricted = 1`; soft-removed with `removed_at`. |
+| plan_access    | Both     | Roles and teams that may see a restricted plan | Synchronized. `id` is the row key. Used only while `plans.restricted = 1`; soft-removed with `removed_at`. |
 | teams          | Both     | Groups of people within a workspace | |
 | team_members   | Both     | Team membership | `role`: `lead` or `member`. |
-| projects       | Both     | Unit of work | `archived_at` indicates archival; `deleted_at` indicates deletion. `icon` is an optional emoji (`NULL` = none). |
+| projects       | Both     | Unit of work | `archived_at` indicates archival; `deleted_at` indicates deletion. `icon` is an optional emoji (`NULL` = none). `restricted` (`INTEGER NOT NULL DEFAULT 0`) limits visibility to `project_access`. |
 | project_teams  | Both     | Association between a project and a team | |
-| plans          | Both     | Board of a project, for the whole project or for one team | `team_id` is nullable; `archived_at` indicates archival. `icon` is an optional emoji (`NULL` = none). |
+| plans          | Both     | Board of a project, for the whole project or for one team | `team_id` is nullable; `archived_at` indicates archival. `icon` is an optional emoji (`NULL` = none). `restricted` (`INTEGER NOT NULL DEFAULT 0`) limits visibility to `plan_access`. |
 | statuses       | Both     | Kanban columns belonging to a plan | `category` labels the column; it does not finish tasks. |
 | tasks          | Both     | Tasks | `plan_id` and `project_id` are both stored; `parent_id` identifies a subtask; `completed_at` is set while the task is finished; `priority` defaults to `none`; `number` is the per-project task number. |
 | task_assignees | Both     | Person assignments to tasks | |
@@ -438,7 +553,7 @@ All of these rules are protected by unit tests.
 | resources      | Both     | Folders and files of a workspace | The bytes live on disk under `RESOURCES_PATH/<workspace_id>/<path>` (trashed items under `.yap-trash/<trash root id>/`); the rows are the source of truth for the tree. `revision` counts content changes. `deleted_at` marks a purged tombstone. |
 | task_resources | Both     | Links between tasks and resources | Re-linking clears `removed_at`. |
 | resource_events | Both    | Resource activity log | Append-only apart from extending an open `edited` event; `deleted_at` is only set by a data reset. `details` is a JSON object (name, from/to paths, size, task title). |
-| user_settings  | Both     | Per-user settings, synchronized to all of the user's devices | Not workspace-scoped. Key/value with a JSON value. |
+| user_settings  | Both     | Per-user settings | Not workspace-scoped. Key/value with a JSON value. Not synchronized in v1 (it has no `workspace_id`, so no server sequence). |
 | resource_repositories | Both | The GitHub repository that fills a resource folder | `github_id` identifies the repository across renames. No `deleted_at`: the row follows its folder. (`method` was dropped by migration 009.) |
 | repository_checkouts | Local | This device's copy of a repository | `state` (`pending`, `fetching`, `ready`), `commit_sha` and `fetched_at` of the copy, `checked_at` (last answer from GitHub), `attempted_at` and `error` of the last attempt. Never synchronized. |
 | repository_clones | Local | Git clones the user made into folders of their choice | `path` is absolute on this computer; `deleted_at` only takes a clone off the list. Never synchronized. |
@@ -446,13 +561,28 @@ All of these rules are protected by unit tests.
 | ai_chats       | Local    | Assistant conversations of a user in a workspace | `title` is the first message trimmed to 60 characters, never generated by a model. `connection_id` and `model` are the last choice. Soft-deleted with `deleted_at`. Not synchronized. |
 | ai_messages    | Local    | Messages of an assistant chat | `role` is `user` or `assistant`; `status` is `complete`, `streaming`, `stopped`, `interrupted` or `error`. An assistant message stores the connection and model that answered. Soft-deleted with `deleted_at`. Not synchronized. |
 | ai_message_attachments | Local | What the user attached to a message | References only (`kind`, `target_id`, `path`); the content is read live on every send. `label` is a display snapshot for targets that are gone; `last_status` is how the target was included in the latest request. No own soft delete: rows follow their message. Not synchronized. |
-| invitations    | Server   | Workspace invitations | The token is never stored in plaintext; only its hash is stored. |
+| invitations    | Server   | Workspace invitations | `role_id` (not `role`) is the role offered, FK `(role_id, workspace_id)` → `roles`. The token is never stored in plaintext; only its hash is stored. Valid 7 days, single use. Not synchronized. |
+| device_tokens  | Server   | Bearer tokens of a user's devices | `token_hash` (SHA-256 of 32 random bytes) is unique; no expiry; revoked with `revoked_at`. Not synchronized. |
+| password_resets | Server  | Password reset links | `token_hash` is the primary key; valid 1 hour (`expires_at`), single use (`used_at`). Not synchronized. |
+| workspace_sync | Server   | Per-workspace sync counters | `last_seq` (row-locked counter), `access_epoch`, `purged_before_seq` (purge watermark). Not synchronized. |
+| sync_outbox    | Local    | Rows waiting to be pushed | `(table_name, row_pk, queued_at)`; filled by triggers on personal-workspace rows of synchronized tables. Never synchronized. |
+| sync_apply     | Local    | Switch that silences the outbox triggers | One row, `active` 0 or 1; set to 1 while a pull is applied. Never synchronized. |
+| sync_state     | Local    | Pull progress per workspace | `cursor`, `access_epoch`, `last_pull_at`, `last_error`. Never synchronized. |
+| sync_rejected  | Local    | Pushed rows the server rejected | `(table_name, row_pk, reason, at)`; local data is kept and shown in the sync badge. Never synchronized. |
+| local_account  | Local    | The server account the device is logged in as | `(id = 1, user_id, email, server_url)`. Bootstrap uses its user as the identity; logout keeps it. Never synchronized. |
 
 ## 6. Indexes
 
 | Index | Purpose |
 | ----- | ------- |
 | `memberships (user_id)` | Find the workspaces a user belongs to. |
+| `roles (workspace_id, name) WHERE deleted_at IS NULL` (unique) | Role name uniqueness. |
+| `roles (id, workspace_id)` (unique), `memberships (role_id)` | Support the composite foreign key; find memberships of a role (role in use). |
+| `project_access (project_id)`, `plan_access (plan_id)` (and `(role_id)`, `(team_id)` where `removed_at IS NULL`) | Visibility subquery: is this role or team on the list. |
+| `roles`, `project_access`, `plan_access (workspace_id, updated_at)` | Retrieve changed records during synchronization (SQLite). |
+| PostgreSQL: every synchronized table `(workspace_id, server_seq)` | Pull with `server_seq > cursor` in pages of 1000. |
+| PostgreSQL: `device_tokens (user_id)`, `invitations (workspace_id)`, `invitations (lower(email))` | List a user's devices and a workspace's invitations; match an invited email. |
+| SQLite: `sync_outbox (table_name, row_pk)` (unique) | Keep one outbox entry per row; the pusher sends the row's current state. |
 | `team_members (team_id)` | Find a team's members. This index is also needed because the primary key order is `(membership_id, team_id)`. |
 | `project_teams (team_id)` | Find a team's projects. This index is also needed because the primary key order is `(project_id, team_id)`. |
 | `plans (project_id, team_id) WHERE deleted_at IS NULL` | Find the plans of a project, optionally filtered by team. |
@@ -488,14 +618,20 @@ All of these rules are protected by unit tests.
 
 ## 7. Synchronization Notes
 
-Synchronization is not implemented at this stage; the schema has been designed with it in mind. The following decisions will be made during implementation:
+Design and plan: `docs/server.md`. Decisions:
 
-- `updated_at` is based on the client clock. Last-Write-Wins (LWW) conflict resolution may select the wrong winner when clocks are skewed. A monotonically increasing version number (sequence) will be maintained on the server and used as the synchronization cursor.
-- `accounts` and `invitations` are not synchronized.
-- AI chat tables (`ai_connections`, `ai_chats`, `ai_messages`, `ai_message_attachments`) are not synchronized. API keys are not stored in the database; they are stored in the operating system's keychain.
-- Resource bytes are not in the database. Synchronizing them needs a blob transfer next to the row sync (the server stores the bytes and hands them only to members allowed to see them).
-- `user_settings` is synchronized per user across all of their devices, not per workspace.
-- `resource_repositories` is synchronized, `repository_checkouts`, `repository_clones` and the repository files are not: every device fetches its own copy from GitHub with its own member's token. GitHub tokens live in the OS keychain (service `yap-github`, keyed by user id) and are never synchronized.
+- **Ordering by server sequence.** `updated_at` is based on the client clock and is never used to pick a winner. On PostgreSQL every synchronized table has `server_seq`. A trigger (`stamp_server_seq`, postgres migration 002) does this for every write: the first write of a transaction to a workspace runs `UPDATE workspace_sync SET last_seq = last_seq + 1 WHERE workspace_id = $1 RETURNING last_seq` and every row the transaction writes to that workspace gets that value (a workspace needs its `workspace_sync` row before its first write). The row lock is held until commit, so seq order equals commit order and a puller using `server_seq > cursor` never skips a row. The client's pull cursor is a `server_seq`.
+- **Conflicts: row-level LWW by arrival order.** The row the server receives last wins, as a whole row, never decided by a client clock. There is no conflict archive in v1.
+- **Personal workspaces: offline-first.** Writes go to SQLite; triggers queue the row in `sync_outbox` (`WHEN` the row belongs to the personal workspace and `sync_apply.active = 0`). A pusher sends the current state of queued rows (owner only; every `workspace_id` must equal the URL's workspace); the server upserts each row inside a savepoint and returns constraint failures as `rejected`, which the client stores in `sync_rejected`. A puller pulls `since=cursor`, sets `sync_apply.active = 1` so the triggers stay silent, upserts, then sets it back to 0. On first login all personal rows are queued in one batch.
+- **Team workspaces: online writes, offline read.** The server is the source of truth and the local database is a read cache. A write is proxied to the server (permission and business rules run there), then the local backend pulls before answering. Offline, writes are refused (`offline_read_only`). No outbox rows are made for team workspaces.
+- **Visibility in pull.** Pull queries return only rows the user may see (restricted projects and plans are filtered through the shared visibility subquery of `pgrepo/visibility.go`; roles, memberships, teams and the workspace row are always visible). Triggers (postgres migration 003, `bump_access_epoch`) increment `workspace_sync.access_epoch` when a visibility input changes: any insert or update of `project_access`, `plan_access` and `team_members`; an update of a role's `permissions` or `deleted_at`; an update of a membership's `role_id` or `left_at`; an update of `restricted` on a project or plan; an update of a task's `plan_id`. Inserts of roles, memberships, projects and plans do not bump (new rows arrive through the normal pull). If the epoch in a pull response differs from `sync_state.access_epoch`, the client drops that workspace's cache and pulls from zero, so revoked rows leave the device.
+- **Change signal.** `stamp_server_seq` runs `pg_notify('yap_changes', '<workspace_id>:<seq>')` right after it allocates a new seq. NOTIFY is delivered on commit only and merged per transaction, so a listener hears exactly "workspace X committed seq Y". The server holds one `LISTEN` connection and fans events out to SSE streams.
+- **Pull pages.** A page never splits a transaction: `upto` is the `limit`-th smallest `server_seq` above the cursor across all synchronized tables of the workspace, and the page holds every visible row with `cursor < server_seq <= upto` (it may exceed `limit`). `next_cursor` is `upto`; `more` says rows above it exist. Rows are ordered by `server_seq`, then parents before children.
+- **Purge, 30 days.** A daily job physically deletes tasks soft-deleted more than 30 days ago (with their assignees, labels, relations, comments and events), old soft-deleted comments and old `removed_at` link rows (`task_labels`, `task_relations`, `project_access`, `plan_access`), per workspace in one transaction, and sets `workspace_sync.purged_before_seq` to the highest seq it removed. Projects, plans, statuses, labels, teams, roles and memberships stay soft-deleted in v1. A task that still has a child is kept until the child goes. A pull with a cursor above 0 and below the watermark gets `410 resync_required`: the client pushes its outbox, then reloads the workspace from zero. A removed member's cache is deleted; a deleted workspace is soft-deleted and purged after 30 days.
+- **Not synchronized:** `accounts`, `device_tokens`, `invitations`, `password_resets`, `workspace_sync` (server only); `sync_outbox`, `sync_apply`, `sync_state`, `sync_rejected`, `local_account` (local only); the AI chat tables (`ai_connections`, `ai_chats`, `ai_messages`, `ai_message_attachments`; API keys are in the OS keychain); and, in v1, all resource tables (`resources`, `task_resources`, `resource_events`, `resource_repositories`, `repository_checkouts`, `repository_clones`) and the resource bytes.
+- **Synchronized tables:** `users`, `workspaces`, `roles`, `memberships`, `teams`, `team_members`, `projects`, `project_teams`, `project_access`, `plans`, `plan_access`, `statuses`, `tasks`, `task_assignees`, `task_events`, `task_relations`, `task_comments`, `labels`, `task_labels`.
+- `user_settings` is not synchronized in v1: it has no `workspace_id`, so it cannot carry a per-workspace server sequence. Settings stay per device.
+- GitHub tokens live in the OS keychain (service `yap-github`, keyed by user id) and are never synchronized. The server token lives in the keychain under service `yap-server`, keyed by user id; a 401 removes it and sync shows "logged out" while personal data stays local.
 
 ## 8. Out of Scope
 
@@ -503,10 +639,14 @@ Synchronization is not implemented at this stage; the schema has been designed w
 | ----- | -------------------------- |
 | `friendships` | To be added after the invitation flow, as a shortcut for inviting people. |
 | Nested teams (`parent_team`) | Adding a `parent_id` later is inexpensive if a real need arises. |
-| Project-level access control | If introduced, the synchronization filter will move from the workspace level to the project level, creating a security boundary. A `projects.visibility` column can be added later. |
+| Resource sync (rows and files) | Resources stay device-local in personal workspaces and are hidden in team workspaces. Needs a blob transfer next to the row sync; separate design. |
+| Embeddings / vector database for AI context | Separate design (`pgvector` in the same PostgreSQL is the expected direction). |
+| Offline writes in team workspaces | Team workspaces are read-only offline; would need an outbox and server-side conflict handling. |
+| PostgreSQL backups and disaster recovery | Not part of the test phase. |
+| Conflict archive | Row-level LWW overwrites the loser; no history is kept in v1. |
 | Multiple email addresses | Since `accounts.user_id` is unique, a user can have only one account. If needed, the `accounts` table can be split. |
 | Multiple owning teams | Handled through subtasks in separate team plans. |
-| Per-resource access control | Would be a security boundary below the workspace: the server must not even send such rows or bytes to members without access. To add later as a `resource_permissions` table and a sync filter; resource bytes are only ever served through the API, so the disk layout can change without clients noticing. |
+| Per-resource access control | Restricted visibility exists on project and plan level (`project_access`, `plan_access`). Per-resource control would be a security boundary below that: the server must not even send such rows or bytes to members without access. To add later as a `resource_permissions` table and a sync filter; resource bytes are only ever served through the API, so the disk layout can change without clients noticing. |
 | Resource content history (versions, diffs, restoring an older content) | The activity log records that a file changed and by whom, not what changed. |
 | A separate (NoSQL) store for the activity log | The log is low-volume thanks to edit merging; an append-only SQLite table is enough. Old events can be archived on the server if it ever grows too large. |
 | Watching the resources folder for outside changes | Changes made outside the app are not detected or logged; the database is the source of truth and a missing file is reported as such. |

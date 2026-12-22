@@ -24,7 +24,7 @@ func TestPlanIcon(t *testing.T) {
 			ctx := context.Background()
 			env := newTaskEnv(t)
 			project := env.project(t, "Alpha")
-			created, err := env.projects.CreatePlan(ctx, env.session.WorkspaceID, project.ID, CreatePlanInput{Name: "Sprint", Icon: tt.create})
+			created, err := env.projects.CreatePlan(ctx, env.session, project.ID, CreatePlanInput{Name: "Sprint", Icon: tt.create})
 			if err != nil {
 				t.Fatalf("CreatePlan() error = %v", err)
 			}
@@ -32,7 +32,7 @@ func TestPlanIcon(t *testing.T) {
 				t.Errorf("CreatePlan().Icon = %q, want %q", created.Icon, tt.create)
 			}
 			if tt.update != nil {
-				got, err := env.projects.UpdatePlan(ctx, env.session.WorkspaceID, project.ID, created.ID, UpdatePlanInput{Icon: tt.update})
+				got, err := env.projects.UpdatePlan(ctx, env.session, project.ID, created.ID, UpdatePlanInput{Icon: tt.update})
 				if err != nil {
 					t.Fatalf("UpdatePlan() error = %v", err)
 				}
@@ -41,14 +41,14 @@ func TestPlanIcon(t *testing.T) {
 				}
 			}
 
-			stored, err := env.projects.GetPlan(ctx, env.session.WorkspaceID, project.ID, created.ID)
+			stored, err := env.projects.GetPlan(ctx, env.session, project.ID, created.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if stored.Icon != tt.wantIcon {
 				t.Errorf("GetPlan().Icon = %q, want %q", stored.Icon, tt.wantIcon)
 			}
-			plans, err := env.projects.Plans(ctx, env.session.WorkspaceID, project.ID)
+			plans, err := env.projects.Plans(ctx, env.session, project.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -78,11 +78,11 @@ func TestPlanIconInvalid(t *testing.T) {
 	ctx := context.Background()
 	env := newTaskEnv(t)
 	project := env.project(t, "Alpha")
-	if _, err := env.projects.CreatePlan(ctx, env.session.WorkspaceID, project.ID, CreatePlanInput{Name: "Sprint", Icon: "abc"}); !errors.Is(err, ErrInvalidInput) {
+	if _, err := env.projects.CreatePlan(ctx, env.session, project.ID, CreatePlanInput{Name: "Sprint", Icon: "abc"}); !errors.Is(err, ErrInvalidInput) {
 		t.Errorf("CreatePlan() error = %v, want ErrInvalidInput", err)
 	}
 	planID := env.planOf(t, project.ID)
-	if _, err := env.projects.UpdatePlan(ctx, env.session.WorkspaceID, project.ID, planID, UpdatePlanInput{Icon: strPtr("abc")}); !errors.Is(err, ErrInvalidInput) {
+	if _, err := env.projects.UpdatePlan(ctx, env.session, project.ID, planID, UpdatePlanInput{Icon: strPtr("abc")}); !errors.Is(err, ErrInvalidInput) {
 		t.Errorf("UpdatePlan() error = %v, want ErrInvalidInput", err)
 	}
 }

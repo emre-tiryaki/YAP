@@ -35,7 +35,7 @@ export function PlanHeader({ plan, onDeleted }: PlanHeaderProps) {
                         </span>
                     )}
                 </div>
-                <CardMenu onSelect={setAction} />
+                <CardMenu kind="plan" onSelect={setAction} />
             </div>
             {plan.description ? (
                 <div className="mt-2">

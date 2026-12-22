@@ -11,6 +11,7 @@ import { compareResources, fileCategory, formatSize, type ResourceSortKey } from
 import { ResourceIcon } from "./ResourceIcon";
 import { ResourceMenu, type ResourceMenuItem } from "./ResourceMenu";
 import { EmptyState } from "./EmptyState";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 type FolderViewProps = {
     folderId: string | null;
@@ -59,6 +60,7 @@ export function FolderView({
     onPaste,
     cutIds,
 }: FolderViewProps) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const format = useDateFormat();
     const { shortcutsEnabled } = usePreferences();
@@ -123,7 +125,7 @@ export function FolderView({
                 const ids = selected.has(r.id) ? selection : [r.id];
                 startResourceDrag(event, ids);
                 // Only a single item can be pinned by dropping it on the sidebar.
-                if (ids.length === 1) setPinDragData(event, resourcePin(r));
+                if (ids.length === 1) setPinDragData(event, resourcePin(ws, r));
             },
             ...(r.kind === "folder"
                 ? {
@@ -272,7 +274,7 @@ export function FolderView({
                             <div className="grid size-20 place-items-center overflow-hidden rounded-md">
                                 {fileCategory(r) === "image" ? (
                                     <img
-                                        src={resourceContentUrl(r)}
+                                        src={resourceContentUrl(ws, r)}
                                         alt=""
                                         loading="lazy"
                                         draggable={false}

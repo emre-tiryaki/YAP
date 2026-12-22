@@ -102,7 +102,7 @@ func (*TaskRepository) InsertAssignee(ctx context.Context, q database.DBTX, work
 
 // ListUpcoming returns the member's open (not completed) tasks: dated ones first by
 // due date, then the undated ones.
-func (*TaskRepository) ListUpcoming(ctx context.Context, q database.DBTX, workspaceID, membershipID string, limit int) ([]model.Task, error) {
+func (*TaskRepository) ListUpcoming(ctx context.Context, q database.DBTX, workspaceID, membershipID string, limit int, v model.Viewer) ([]model.Task, error) {
 	rows, err := q.QueryContext(ctx,
 		`SELECT t.id, t.title, t.description, t.project_id, t.plan_id, t.status_id, t.position,
 			p.name, t.due_date, s.category, t.completed_at, t.priority, COALESCE(t.number, 0),
@@ -110,14 +110,16 @@ func (*TaskRepository) ListUpcoming(ctx context.Context, q database.DBTX, worksp
 		 FROM task_assignees ta
 		 JOIN tasks t ON t.id = ta.task_id AND t.workspace_id = ta.workspace_id
 		 JOIN projects p ON p.id = t.project_id AND p.workspace_id = t.workspace_id
+		 JOIN plans pl ON pl.id = t.plan_id AND pl.workspace_id = t.workspace_id
 		 JOIN statuses s ON s.id = t.status_id AND s.plan_id = t.plan_id
 		 WHERE ta.workspace_id = ? AND ta.membership_id = ? AND ta.removed_at IS NULL
 		   AND t.deleted_at IS NULL AND p.deleted_at IS NULL AND s.deleted_at IS NULL
 		   AND t.completed_at IS NULL
 		   AND `+notNestedSubtask+`
+		   AND `+visiblePlan("pl", "p")+`
 		 ORDER BY t.due_date IS NULL, t.due_date, t.id
 		 LIMIT ?`,
-		workspaceID, membershipID, limit,
+		append(append([]any{workspaceID, membershipID}, planArgs(v)...), limit)...,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list upcoming tasks: %w", err)
@@ -150,17 +152,20 @@ func (*TaskRepository) ListUpcoming(ctx context.Context, q database.DBTX, worksp
 	return tasks, nil
 }
 
-func (*TaskRepository) ListByPlan(ctx context.Context, q database.DBTX, workspaceID, planID string) ([]model.Task, error) {
+func (*TaskRepository) ListByPlan(ctx context.Context, q database.DBTX, workspaceID, planID string, v model.Viewer) ([]model.Task, error) {
 	rows, err := q.QueryContext(ctx,
 		`SELECT t.id, t.project_id, t.status_id, t.created_by, t.title, t.description,
 			t.position, t.due_date, s.category, t.completed_at, t.priority, COALESCE(t.number, 0), t.created_at, t.updated_at, t.start_date, `+taskBlocked+`, `+taskCounts+`
 		 FROM tasks t
 		 JOIN statuses s ON s.id = t.status_id AND s.plan_id = t.plan_id
+		 JOIN plans pl ON pl.id = t.plan_id AND pl.workspace_id = t.workspace_id
+		 JOIN projects p ON p.id = pl.project_id AND p.workspace_id = pl.workspace_id
 		 WHERE t.workspace_id = ? AND t.plan_id = ?
 		   AND t.deleted_at IS NULL AND s.deleted_at IS NULL
 		   AND `+notNestedSubtask+`
+		   AND `+visiblePlan("pl", "p")+`
 		 ORDER BY s.position, s.id, t.position, t.id`,
-		workspaceID, planID,
+		append([]any{workspaceID, planID}, planArgs(v)...)...,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list plan tasks: %w", err)
@@ -194,11 +199,13 @@ func (*TaskRepository) ListByPlan(ctx context.Context, q database.DBTX, workspac
 }
 
 // Placement returns the plan and status of a non-deleted task.
-func (*TaskRepository) Placement(ctx context.Context, q database.DBTX, workspaceID, taskID string) (planID, statusID string, err error) {
+func (*TaskRepository) Placement(ctx context.Context, q database.DBTX, workspaceID, taskID string, v model.Viewer) (planID, statusID string, err error) {
 	err = q.QueryRowContext(ctx,
-		`SELECT plan_id, status_id FROM tasks
-		 WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`,
-		taskID, workspaceID,
+		`SELECT t.plan_id, t.status_id FROM tasks t
+		 JOIN plans pl ON pl.id = t.plan_id AND pl.workspace_id = t.workspace_id
+		 JOIN projects p ON p.id = pl.project_id AND p.workspace_id = pl.workspace_id
+		 WHERE t.id = ? AND t.workspace_id = ? AND t.deleted_at IS NULL AND `+visiblePlan("pl", "p"),
+		append([]any{taskID, workspaceID}, planArgs(v)...)...,
 	).Scan(&planID, &statusID)
 	if err != nil {
 		return "", "", fmt.Errorf("task placement: %w", err)
@@ -331,7 +338,7 @@ func (*TaskRepository) SoftDeleteTree(ctx context.Context, q database.DBTX, work
 }
 
 // Get returns a non-deleted task with its project name and status category.
-func (*TaskRepository) Get(ctx context.Context, q database.DBTX, workspaceID, taskID string) (model.Task, error) {
+func (*TaskRepository) Get(ctx context.Context, q database.DBTX, workspaceID, taskID string, v model.Viewer) (model.Task, error) {
 	t := model.Task{ID: taskID, WorkspaceID: workspaceID}
 	var description, dueDate, completedAt, parentID, startDate sql.NullString
 	var category, priority, createdAt, updatedAt string
@@ -340,9 +347,10 @@ func (*TaskRepository) Get(ctx context.Context, q database.DBTX, workspaceID, ta
 			t.description, t.position, t.due_date, s.category, t.completed_at, t.priority, COALESCE(t.number, 0), t.created_at, t.updated_at, t.start_date, `+taskBlocked+`, `+taskCounts+`
 		 FROM tasks t
 		 JOIN projects p ON p.id = t.project_id AND p.workspace_id = t.workspace_id
+		 JOIN plans pl ON pl.id = t.plan_id AND pl.workspace_id = t.workspace_id
 		 JOIN statuses s ON s.id = t.status_id AND s.plan_id = t.plan_id
-		 WHERE t.id = ? AND t.workspace_id = ? AND t.deleted_at IS NULL`,
-		taskID, workspaceID,
+		 WHERE t.id = ? AND t.workspace_id = ? AND t.deleted_at IS NULL AND `+visiblePlan("pl", "p"),
+		append([]any{taskID, workspaceID}, planArgs(v)...)...,
 	).Scan(&t.ProjectID, &t.ProjectName, &t.PlanID, &t.StatusID, &parentID, &t.CreatedBy, &t.Title,
 		&description, &t.Position, &dueDate, &category, &completedAt, &priority, &t.Number, &createdAt, &updatedAt, &startDate, &t.Blocked, &t.SubtaskCount, &t.DoneSubtaskCount, &t.CommentCount)
 	if err != nil {
@@ -377,16 +385,19 @@ func (*TaskRepository) Update(ctx context.Context, q database.DBTX, workspaceID,
 }
 
 // ListSubtasks returns the non-deleted direct subtasks of a task, oldest first.
-func (*TaskRepository) ListSubtasks(ctx context.Context, q database.DBTX, workspaceID, parentID string) ([]model.Task, error) {
+func (*TaskRepository) ListSubtasks(ctx context.Context, q database.DBTX, workspaceID, parentID string, v model.Viewer) ([]model.Task, error) {
 	rows, err := q.QueryContext(ctx,
 		`SELECT t.id, t.project_id, t.plan_id, t.status_id, t.created_by, t.title, t.description,
 			t.position, t.due_date, s.category, t.completed_at, COALESCE(t.number, 0), t.priority
 		 FROM tasks t
 		 JOIN statuses s ON s.id = t.status_id AND s.plan_id = t.plan_id
+		 JOIN plans pl ON pl.id = t.plan_id AND pl.workspace_id = t.workspace_id
+		 JOIN projects p ON p.id = pl.project_id AND p.workspace_id = pl.workspace_id
 		 WHERE t.workspace_id = ? AND t.parent_id = ?
 		   AND t.deleted_at IS NULL AND s.deleted_at IS NULL
+		   AND `+visiblePlan("pl", "p")+`
 		 ORDER BY t.created_at, t.id`,
-		workspaceID, parentID,
+		append([]any{workspaceID, parentID}, planArgs(v)...)...,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list subtasks: %w", err)

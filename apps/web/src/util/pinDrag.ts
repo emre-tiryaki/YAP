@@ -31,6 +31,6 @@ export function readPinDrag(event: DragEvent): Pin | null {
     }
 }
 
-export function resourcePin(resource: Resource): Pin {
-    return { kind: "resource", id: resource.id, label: resource.name, href: `/resources/${resource.id}` };
+export function resourcePin(ws: string, resource: Resource): Pin {
+    return { kind: "resource", id: resource.id, label: resource.name, href: `/w/${ws}/resources/${resource.id}` };
 }

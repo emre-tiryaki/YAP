@@ -2,6 +2,10 @@ import { useState, type FormEvent } from "react";
 import { ApiError } from "../api/client";
 import { useCreatePlan } from "../hooks/useProjects";
 import { useTranslate, type TranslationKey } from "../hooks/useTranslate";
+import { openAccess } from "../types/access";
+import { useAccessBlocked } from "../hooks/useAccessBlocked";
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
+import { AccessEditor } from "./AccessEditor";
 import { IconPicker } from "./IconPicker";
 import { SubmitButton } from "./SubmitButton";
 import { TextInput } from "./TextInput";
@@ -31,10 +35,16 @@ export function CreatePlanForm({ projectId, onDone }: CreatePlanFormProps) {
     const [name, setName] = useState("");
     const [description, setDescription] = useState("");
     const [icon, setIcon] = useState("");
+    const [access, setAccess] = useState(openAccess);
+    const { isTeam } = useCurrentWorkspace();
+    const blocked = useAccessBlocked(access);
 
     function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        createPlan.mutate({ name, description, icon }, { onSuccess: onDone });
+        createPlan.mutate(
+            { name, description, icon, ...(isTeam ? { access } : {}) },
+            { onSuccess: onDone },
+        );
     }
 
     return (
@@ -61,6 +71,7 @@ export function CreatePlanForm({ projectId, onDone }: CreatePlanFormProps) {
                     if (createPlan.isError) createPlan.reset();
                 }}
             />
+            <AccessEditor value={access} onChange={setAccess} />
             {createPlan.error && (
                 <p role="alert" className="text-sm text-red-600">
                     {t(errorKey(createPlan.error))}
@@ -68,7 +79,7 @@ export function CreatePlanForm({ projectId, onDone }: CreatePlanFormProps) {
             )}
             <div>
                 <SubmitButton
-                    disabled={createPlan.isPending || name.trim() === ""}
+                    disabled={createPlan.isPending || blocked || name.trim() === ""}
                 >
                     {t("project.plans.create.submit")}
                 </SubmitButton>

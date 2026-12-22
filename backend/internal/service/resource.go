@@ -96,7 +96,7 @@ type ResourceStore interface {
 
 // ResourceTaskLookup is the part of the task repository links need.
 type ResourceTaskLookup interface {
-	Get(ctx context.Context, q database.DBTX, workspaceID, taskID string) (model.Task, error)
+	Get(ctx context.Context, q database.DBTX, workspaceID, taskID string, v model.Viewer) (model.Task, error)
 }
 
 type ResourceService struct {
@@ -968,8 +968,8 @@ func (s *ResourceService) purge(ctx context.Context, tx *sql.Tx, session model.S
 	return s.store.Remove([]string{session.WorkspaceID, trashDirName, r.ID})
 }
 
-func (s *ResourceService) requireTask(ctx context.Context, q database.DBTX, workspaceID, taskID string) (model.Task, error) {
-	t, err := s.tasks.Get(ctx, q, workspaceID, taskID)
+func (s *ResourceService) requireTask(ctx context.Context, q database.DBTX, session model.Session, taskID string) (model.Task, error) {
+	t, err := s.tasks.Get(ctx, q, session.WorkspaceID, taskID, session.Viewer())
 	if err != nil {
 		return model.Task{}, notFound(err, "task")
 	}
@@ -978,8 +978,11 @@ func (s *ResourceService) requireTask(ctx context.Context, q database.DBTX, work
 
 // Link links a live resource to a task. Linking twice is a no-op.
 func (s *ResourceService) Link(ctx context.Context, session model.Session, taskID, resourceID string) error {
+	if err := require(session, model.PermTaskEdit); err != nil {
+		return err
+	}
 	return database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
-		task, err := s.requireTask(ctx, tx, session.WorkspaceID, taskID)
+		task, err := s.requireTask(ctx, tx, session, taskID)
 		if err != nil {
 			return err
 		}
@@ -999,8 +1002,11 @@ func (s *ResourceService) Link(ctx context.Context, session model.Session, taskI
 
 // Unlink removes a link; removing a missing link is a no-op.
 func (s *ResourceService) Unlink(ctx context.Context, session model.Session, taskID, resourceID string) error {
+	if err := require(session, model.PermTaskEdit); err != nil {
+		return err
+	}
 	return database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
-		task, err := s.requireTask(ctx, tx, session.WorkspaceID, taskID)
+		task, err := s.requireTask(ctx, tx, session, taskID)
 		if err != nil {
 			return err
 		}
@@ -1019,7 +1025,7 @@ func (s *ResourceService) Unlink(ctx context.Context, session model.Session, tas
 }
 
 func (s *ResourceService) TaskResources(ctx context.Context, session model.Session, taskID string) ([]model.Resource, error) {
-	if _, err := s.requireTask(ctx, s.db, session.WorkspaceID, taskID); err != nil {
+	if _, err := s.requireTask(ctx, s.db, session, taskID); err != nil {
 		return nil, err
 	}
 	return s.repo.ListByTask(ctx, s.db, session.WorkspaceID, taskID)

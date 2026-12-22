@@ -14,11 +14,11 @@ import (
 )
 
 type AccountHandler struct {
-	session model.Session
+	session func() model.Session
 	svc     *service.AccountService
 }
 
-func NewAccountHandler(session model.Session, svc *service.AccountService) *AccountHandler {
+func NewAccountHandler(session func() model.Session, svc *service.AccountService) *AccountHandler {
 	return &AccountHandler{session: session, svc: svc}
 }
 
@@ -48,7 +48,7 @@ type importResponse struct {
 // importArchive takes an archive made by the export as the raw body.
 func (h *AccountHandler) importArchive(w http.ResponseWriter, r *http.Request) {
 	body := http.MaxBytesReader(w, r.Body, service.MaxImportBytes+1)
-	res, err := h.svc.Import(r.Context(), h.session, body)
+	res, err := h.svc.Import(r.Context(), h.session(), body)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -72,7 +72,7 @@ func (h *AccountHandler) importArchive(w http.ResponseWriter, r *http.Request) {
 func (h *AccountHandler) export(w http.ResponseWriter, r *http.Request) {
 	name := "yap-export-" + time.Now().UTC().Format("20060102-150405") + ".zip"
 	aw := &attachmentWriter{w: w, contentType: "application/zip", filename: name}
-	if err := h.svc.Export(r.Context(), h.session, aw); err != nil {
+	if err := h.svc.Export(r.Context(), h.session(), aw); err != nil {
 		if !aw.started {
 			writeError(w, r, err)
 			return
@@ -99,7 +99,7 @@ func (h *AccountHandler) reset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	opts := service.ResetOptions{AIChats: req.AIChats, AIConnections: req.AIConnections}
-	if err := h.svc.Reset(r.Context(), h.session, opts); err != nil {
+	if err := h.svc.Reset(r.Context(), h.session(), opts); err != nil {
 		writeError(w, r, err)
 		return
 	}

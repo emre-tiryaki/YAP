@@ -14,12 +14,12 @@ import (
 const sseKeepAlive = 15 * time.Second
 
 type AIHandler struct {
-	session model.Session
+	session func() model.Session
 	chats   *service.AIChatService
 	conns   *service.AIConnectionService
 }
 
-func NewAIHandler(session model.Session, chats *service.AIChatService, conns *service.AIConnectionService) *AIHandler {
+func NewAIHandler(session func() model.Session, chats *service.AIChatService, conns *service.AIConnectionService) *AIHandler {
 	return &AIHandler{session: session, chats: chats, conns: conns}
 }
 
@@ -77,7 +77,7 @@ type modelsResponse struct {
 }
 
 func (h *AIHandler) listConnections(w http.ResponseWriter, r *http.Request) {
-	list, err := h.conns.List(r.Context(), h.session)
+	list, err := h.conns.List(r.Context(), h.session())
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -102,7 +102,7 @@ func (h *AIHandler) createConnection(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	c, err := h.conns.Create(r.Context(), h.session, service.CreateAIConnectionInput{
+	c, err := h.conns.Create(r.Context(), h.session(), service.CreateAIConnectionInput{
 		Name: req.Name, Preset: model.AIPreset(req.Preset), BaseURL: req.BaseURL, APIKey: req.APIKey,
 	})
 	if err != nil {
@@ -124,7 +124,7 @@ func (h *AIHandler) updateConnection(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	c, err := h.conns.Update(r.Context(), h.session, r.PathValue("id"), service.UpdateAIConnectionInput{
+	c, err := h.conns.Update(r.Context(), h.session(), r.PathValue("id"), service.UpdateAIConnectionInput{
 		Name: req.Name, BaseURL: req.BaseURL, APIKey: req.APIKey,
 	})
 	if err != nil {
@@ -135,7 +135,7 @@ func (h *AIHandler) updateConnection(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AIHandler) deleteConnection(w http.ResponseWriter, r *http.Request) {
-	if err := h.conns.Delete(r.Context(), h.session, r.PathValue("id")); err != nil {
+	if err := h.conns.Delete(r.Context(), h.session(), r.PathValue("id")); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -143,7 +143,7 @@ func (h *AIHandler) deleteConnection(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AIHandler) models(w http.ResponseWriter, r *http.Request) {
-	models, err := h.conns.Models(r.Context(), h.session, r.PathValue("id"))
+	models, err := h.conns.Models(r.Context(), h.session(), r.PathValue("id"))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -241,7 +241,7 @@ func (h *AIHandler) status(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AIHandler) listChats(w http.ResponseWriter, r *http.Request) {
-	chats, err := h.chats.List(r.Context(), h.session, r.URL.Query().Get("q"))
+	chats, err := h.chats.List(r.Context(), h.session(), r.URL.Query().Get("q"))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -254,7 +254,7 @@ func (h *AIHandler) listChats(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AIHandler) getChat(w http.ResponseWriter, r *http.Request) {
-	d, err := h.chats.Get(r.Context(), h.session, r.PathValue("id"))
+	d, err := h.chats.Get(r.Context(), h.session(), r.PathValue("id"))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -303,7 +303,7 @@ func (h *AIHandler) createChat(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	res, err := h.chats.Create(r.Context(), h.session, req.toInput())
+	res, err := h.chats.Create(r.Context(), h.session(), req.toInput())
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -324,7 +324,7 @@ func (h *AIHandler) send(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	res, err := h.chats.Send(r.Context(), h.session, r.PathValue("id"), req.toInput())
+	res, err := h.chats.Send(r.Context(), h.session(), r.PathValue("id"), req.toInput())
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -349,7 +349,7 @@ func (h *AIHandler) regenerate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	m, err := h.chats.Regenerate(r.Context(), h.session, r.PathValue("id"), service.RegenerateAIInput{ConnectionID: req.ConnectionID, Model: req.Model})
+	m, err := h.chats.Regenerate(r.Context(), h.session(), r.PathValue("id"), service.RegenerateAIInput{ConnectionID: req.ConnectionID, Model: req.Model})
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -369,7 +369,7 @@ func (h *AIHandler) renameChat(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	c, err := h.chats.Rename(r.Context(), h.session, r.PathValue("id"), req.Title)
+	c, err := h.chats.Rename(r.Context(), h.session(), r.PathValue("id"), req.Title)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -378,7 +378,7 @@ func (h *AIHandler) renameChat(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AIHandler) deleteChat(w http.ResponseWriter, r *http.Request) {
-	if err := h.chats.Delete(r.Context(), h.session, r.PathValue("id")); err != nil {
+	if err := h.chats.Delete(r.Context(), h.session(), r.PathValue("id")); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -386,7 +386,7 @@ func (h *AIHandler) deleteChat(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *AIHandler) stop(w http.ResponseWriter, r *http.Request) {
-	if err := h.chats.Stop(r.Context(), h.session, r.PathValue("id")); err != nil {
+	if err := h.chats.Stop(r.Context(), h.session(), r.PathValue("id")); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -408,7 +408,7 @@ func writeSSE(w http.ResponseWriter, rc *http.ResponseController, event string, 
 // then every new piece. Leaving does not stop the answer.
 func (h *AIHandler) stream(w http.ResponseWriter, r *http.Request) {
 	chatID := r.PathValue("id")
-	if _, err := h.chats.Get(r.Context(), h.session, chatID); err != nil {
+	if _, err := h.chats.Get(r.Context(), h.session(), chatID); err != nil {
 		writeError(w, r, err)
 		return
 	}

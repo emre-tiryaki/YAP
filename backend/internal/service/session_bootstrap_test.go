@@ -28,7 +28,7 @@ func TestSessionBootstrapCreatesPersonalWorkspace(t *testing.T) {
 		}
 	}
 
-	counts := map[string]int{"users": 1, "workspaces": 1, "memberships": 1}
+	counts := map[string]int{"users": 1, "workspaces": 1, "memberships": 1, "roles": 4}
 	for table, want := range counts {
 		var n int
 		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+table).Scan(&n); err != nil {
@@ -41,7 +41,9 @@ func TestSessionBootstrapCreatesPersonalWorkspace(t *testing.T) {
 
 	var kind, role string
 	err := db.QueryRowContext(ctx,
-		`SELECT w.kind, m.role FROM workspaces w JOIN memberships m ON m.workspace_id = w.id WHERE w.id = ?`,
+		`SELECT w.kind, r.system_key FROM workspaces w
+		 JOIN memberships m ON m.workspace_id = w.id
+		 JOIN roles r ON r.id = m.role_id AND r.workspace_id = m.workspace_id WHERE w.id = ?`,
 		session.WorkspaceID,
 	).Scan(&kind, &role)
 	if err != nil {
@@ -66,7 +68,7 @@ func TestSessionBootstrapExistingUserWithoutWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	session, err := NewSessionService(db, repo).Bootstrap(ctx, "ignored")
+	session, err := NewSessionService(db, repo, repository.NewRoleRepository()).Bootstrap(ctx, "ignored")
 	if err != nil {
 		t.Fatalf("Bootstrap() error = %v", err)
 	}
@@ -90,7 +92,7 @@ func TestSessionBootstrapFailsOnClosedDatabase(t *testing.T) {
 	db, _ := newTestDB(t)
 	db.Close()
 
-	_, err := NewSessionService(db, repository.NewSessionRepository()).Bootstrap(context.Background(), "x")
+	_, err := NewSessionService(db, repository.NewSessionRepository(), repository.NewRoleRepository()).Bootstrap(context.Background(), "x")
 	if err == nil {
 		t.Fatal("Bootstrap() expected an error on a closed database")
 	}

@@ -19,11 +19,11 @@ const (
 )
 
 type SearchRepository interface {
-	SearchProjects(ctx context.Context, q database.DBTX, workspaceID, needle string, limit int) ([]model.SearchProject, error)
-	SearchPlans(ctx context.Context, q database.DBTX, workspaceID, needle string, limit int) ([]model.SearchPlan, error)
-	SearchTasks(ctx context.Context, q database.DBTX, workspaceID, needle string, limit int) ([]model.SearchTask, error)
+	SearchProjects(ctx context.Context, q database.DBTX, workspaceID, needle string, limit int, v model.Viewer) ([]model.SearchProject, error)
+	SearchPlans(ctx context.Context, q database.DBTX, workspaceID, needle string, limit int, v model.Viewer) ([]model.SearchPlan, error)
+	SearchTasks(ctx context.Context, q database.DBTX, workspaceID, needle string, limit int, v model.Viewer) ([]model.SearchTask, error)
 	SearchResources(ctx context.Context, q database.DBTX, workspaceID, needle string, limit int) ([]model.SearchResource, error)
-	TaskByKey(ctx context.Context, q database.DBTX, workspaceID, identifier string, number int) (model.SearchTask, bool, error)
+	TaskByKey(ctx context.Context, q database.DBTX, workspaceID, identifier string, number int, v model.Viewer) (model.SearchTask, bool, error)
 }
 
 type SearchService struct {
@@ -57,20 +57,20 @@ func (s *SearchService) Search(ctx context.Context, session model.Session, query
 	// One read transaction so the groups agree with each other.
 	err := database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
 		var err error
-		if res.Projects, err = s.repo.SearchProjects(ctx, tx, session.WorkspaceID, needle, searchLimitPerKind); err != nil {
+		if res.Projects, err = s.repo.SearchProjects(ctx, tx, session.WorkspaceID, needle, searchLimitPerKind, session.Viewer()); err != nil {
 			return err
 		}
-		if res.Plans, err = s.repo.SearchPlans(ctx, tx, session.WorkspaceID, needle, searchLimitPerKind); err != nil {
+		if res.Plans, err = s.repo.SearchPlans(ctx, tx, session.WorkspaceID, needle, searchLimitPerKind, session.Viewer()); err != nil {
 			return err
 		}
-		if res.Tasks, err = s.repo.SearchTasks(ctx, tx, session.WorkspaceID, needle, searchLimitPerKind); err != nil {
+		if res.Tasks, err = s.repo.SearchTasks(ctx, tx, session.WorkspaceID, needle, searchLimitPerKind, session.Viewer()); err != nil {
 			return err
 		}
 		// A task key such as ABC-12 finds that task first.
 		if m := keyPattern.FindStringSubmatch(query); m != nil {
 			number, convErr := strconv.Atoi(m[2])
 			if convErr == nil {
-				task, found, err := s.repo.TaskByKey(ctx, tx, session.WorkspaceID, strings.ToUpper(m[1]), number)
+				task, found, err := s.repo.TaskByKey(ctx, tx, session.WorkspaceID, strings.ToUpper(m[1]), number, session.Viewer())
 				if err != nil {
 					return err
 				}

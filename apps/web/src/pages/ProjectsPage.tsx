@@ -9,10 +9,13 @@ import { CreateProjectForm } from "../components/CreateProjectForm";
 import { InlineError } from "../components/InlineError";
 import { ViewToggle } from "../components/ViewToggle";
 import { useProjects } from "../hooks/useProjects";
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
+import { PERM } from "../util/permissions";
 import { useTranslate } from "../hooks/useTranslate";
 import type { BreadcrumbItem } from "../types/breadcrumb";
 import type { Project } from "../types/project";
 import { PropertySelect } from "../components/PropertySelect";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 type ProjectView = "list" | "cards";
 type ProjectFilter = "all" | "withTasks" | "empty";
@@ -57,7 +60,9 @@ function compare(sort: ProjectSort) {
 }
 
 export default function ProjectsPage() {
+    const ws = useWorkspaceId();
     const t = useTranslate();
+    const { can } = useCurrentWorkspace();
     const projects = useProjects();
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     // Search, filter, sort and view live in the URL, so a reload or a shared
@@ -88,8 +93,8 @@ export default function ProjectsPage() {
     const isFiltered = needle !== "" || filter !== "all";
 
     const breadcrumb: BreadcrumbItem[] = [
-        { label: t("sidebar.home"), to: "/home" },
-        { label: t("workspace.projects.title"), to: "/projects" },
+        { label: t("sidebar.home"), to: `/w/${ws}/home` },
+        { label: t("workspace.projects.title"), to: `/w/${ws}/projects` },
     ];
 
     return (
@@ -97,12 +102,14 @@ export default function ProjectsPage() {
             <PageHeader
                 breadcrumb={breadcrumb}
                 actions={
-                    <HeaderAction
-                        variant="primary"
-                        icon={FiPlus}
-                        label={t("workspace.projects.create.title")}
-                        onClick={() => setIsCreateOpen(true)}
-                    />
+                    can(PERM.projectManage) && (
+                        <HeaderAction
+                            variant="primary"
+                            icon={FiPlus}
+                            label={t("workspace.projects.create.title")}
+                            onClick={() => setIsCreateOpen(true)}
+                        />
+                    )
                 }
             />
             <main className="flex-1 overflow-auto p-8">

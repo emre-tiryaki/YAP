@@ -53,12 +53,16 @@ func scanComment(row rowScanner, workspaceID string) (model.Comment, error) {
 }
 
 // ListByTask returns the non-deleted comments of a task, oldest first.
-func (*CommentRepository) ListByTask(ctx context.Context, q database.DBTX, workspaceID, taskID string) ([]model.Comment, error) {
+func (*CommentRepository) ListByTask(ctx context.Context, q database.DBTX, workspaceID, taskID string, v model.Viewer) ([]model.Comment, error) {
 	rows, err := q.QueryContext(ctx,
 		selectComment+`
+		 JOIN tasks t ON t.id = c.task_id AND t.workspace_id = c.workspace_id
+		 JOIN plans pl ON pl.id = t.plan_id AND pl.workspace_id = t.workspace_id
+		 JOIN projects p ON p.id = pl.project_id AND p.workspace_id = pl.workspace_id
 		 WHERE c.workspace_id = ? AND c.task_id = ? AND c.deleted_at IS NULL
+		   AND `+visiblePlan("pl", "p")+`
 		 ORDER BY c.created_at, c.id`,
-		workspaceID, taskID,
+		append([]any{workspaceID, taskID}, planArgs(v)...)...,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list comments: %w", err)
@@ -80,12 +84,15 @@ func (*CommentRepository) ListByTask(ctx context.Context, q database.DBTX, works
 }
 
 // Get returns a non-deleted comment whose task is not deleted either.
-func (*CommentRepository) Get(ctx context.Context, q database.DBTX, workspaceID, commentID string) (model.Comment, error) {
+func (*CommentRepository) Get(ctx context.Context, q database.DBTX, workspaceID, commentID string, v model.Viewer) (model.Comment, error) {
 	row := q.QueryRowContext(ctx,
 		selectComment+`
 		 JOIN tasks t ON t.id = c.task_id AND t.workspace_id = c.workspace_id
-		 WHERE c.id = ? AND c.workspace_id = ? AND c.deleted_at IS NULL AND t.deleted_at IS NULL`,
-		commentID, workspaceID,
+		 JOIN plans pl ON pl.id = t.plan_id AND pl.workspace_id = t.workspace_id
+		 JOIN projects p ON p.id = pl.project_id AND p.workspace_id = pl.workspace_id
+		 WHERE c.id = ? AND c.workspace_id = ? AND c.deleted_at IS NULL AND t.deleted_at IS NULL
+		   AND `+visiblePlan("pl", "p"),
+		append([]any{commentID, workspaceID}, planArgs(v)...)...,
 	)
 	c, err := scanComment(row, workspaceID)
 	if err != nil {
@@ -121,7 +128,7 @@ func (*CommentRepository) SoftDelete(ctx context.Context, q database.DBTX, works
 // ListRecentByOthers returns the live comments of live tasks in the workspace
 // that were written by someone other than the member at or after since,
 // oldest first.
-func (*CommentRepository) ListRecentByOthers(ctx context.Context, q database.DBTX, workspaceID, membershipID, since string, limit int) ([]model.RecentComment, error) {
+func (*CommentRepository) ListRecentByOthers(ctx context.Context, q database.DBTX, workspaceID, membershipID, since string, limit int, v model.Viewer) ([]model.RecentComment, error) {
 	rows, err := q.QueryContext(ctx,
 		`SELECT c.id, c.task_id, c.author_id, u.display_name, c.body, c.created_at, c.updated_at,
 			t.title, t.project_id, t.plan_id, COALESCE(t.parent_id, '')
@@ -134,9 +141,10 @@ func (*CommentRepository) ListRecentByOthers(ctx context.Context, q database.DBT
 		 WHERE c.workspace_id = ? AND c.author_id <> ? AND c.created_at >= ?
 		   AND c.deleted_at IS NULL AND t.deleted_at IS NULL
 		   AND p.deleted_at IS NULL AND pl.deleted_at IS NULL
+		   AND `+visiblePlan("pl", "p")+`
 		 ORDER BY c.created_at, c.id
 		 LIMIT ?`,
-		workspaceID, membershipID, since, limit,
+		append(append([]any{workspaceID, membershipID, since}, planArgs(v)...), limit)...,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list recent comments: %w", err)

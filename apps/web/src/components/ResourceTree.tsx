@@ -10,6 +10,7 @@ import { resourcePin, setPinDragData } from "../util/pinDrag";
 import { childrenOf, pathTo, type ResourceIndex } from "../util/resources";
 import { ResourceIcon } from "./ResourceIcon";
 import { ResourceMenu, type ResourceMenuItem } from "./ResourceMenu";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 const EXPANDED_KEY = "yap.resources.expanded";
 const ROOT_COLLAPSED_KEY = "yap.resources.rootCollapsed";
@@ -44,6 +45,7 @@ export function ResourceTree({
     onTrash,
     trashCount,
 }: ResourceTreeProps) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const { shortcutsEnabled } = usePreferences();
     const [expanded, setExpanded] = useState(readExpanded);
@@ -106,7 +108,7 @@ export function ResourceTree({
                         draggable
                         onDragStart={(event) => {
                             startResourceDrag(event, [r.id]);
-                            setPinDragData(event, resourcePin(r));
+                            setPinDragData(event, resourcePin(ws, r));
                         }}
                         {...(r.kind === "folder" ? dropProps(r.id) : {})}
                         className={`group flex items-center rounded-md pr-1 text-sm ${
@@ -128,7 +130,7 @@ export function ResourceTree({
                             <FiChevronRight aria-hidden className={`transition-transform ${isOpen ? "rotate-90" : ""}`} />
                         </button>
                         <Link
-                            to={`/resources/${r.id}`}
+                            to={`/w/${ws}/resources/${r.id}`}
                             title={r.name}
                             // Opening a folder also unfolds it; the chevron folds it back.
                             onClick={() => r.kind === "folder" && !isOpen && toggle(r.id)}
@@ -191,7 +193,7 @@ export function ResourceTree({
                                 />
                             </button>
                             <Link
-                                to="/resources"
+                                to={`/w/${ws}/resources`}
                                 onClick={() => !rootOpen && toggleRoot()}
                                 className="flex min-w-0 flex-1 items-center gap-2 py-1 pl-1 focus:outline-none focus-visible:underline"
                             >
@@ -204,7 +206,7 @@ export function ResourceTree({
                 </ul>
             </div>
             <Link
-                to="/resources/trash"
+                to={`/w/${ws}/resources/trash`}
                 aria-current={selectedId === undefined ? "page" : undefined}
                 className="m-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-gray-600 hover:bg-gray-100 aria-[current=page]:bg-gray-200 aria-[current=page]:font-medium"
             >

@@ -41,8 +41,10 @@ import type { Status } from "../types/status";
 import type { PlanTask } from "../types/task";
 import NotFoundPage from "./NotFoundPage";
 import { Skeleton } from "../components/Skeleton";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 export default function PlanDetailPage() {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const navigate = useNavigate();
     const { projectId = "", planId = "" } = useParams();
@@ -105,11 +107,11 @@ export default function PlanDetailPage() {
         return <NotFoundPage />;
 
     const breadcrumb: BreadcrumbItem[] = [
-        { label: t("sidebar.projects"), to: "/projects" },
-        { label: project.data?.name ?? "", to: `/projects/${projectId}` },
+        { label: t("sidebar.projects"), to: `/w/${ws}/projects` },
+        { label: project.data?.name ?? "", to: `/w/${ws}/projects/${projectId}` },
         {
             label: plan.data?.name ?? "",
-            to: `/projects/${projectId}/plans/${planId}`,
+            to: `/w/${ws}/projects/${projectId}/plans/${planId}`,
         },
     ].filter((item) => item.label);
 
@@ -197,7 +199,7 @@ export default function PlanDetailPage() {
                     <PlanHeader
                         plan={plan.data}
                         onDeleted={() =>
-                            void navigate(`/projects/${projectId}`, {
+                            void navigate(`/w/${ws}/projects/${projectId}`, {
                                 replace: true,
                             })
                         }

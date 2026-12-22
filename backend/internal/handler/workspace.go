@@ -8,17 +8,17 @@ import (
 )
 
 type WorkspaceHandler struct {
-	session model.Session
+	session SessionFunc
 	svc     *service.WorkspaceService
 }
 
-func NewWorkspaceHandler(session model.Session, svc *service.WorkspaceService) *WorkspaceHandler {
+func NewWorkspaceHandler(session SessionFunc, svc *service.WorkspaceService) *WorkspaceHandler {
 	return &WorkspaceHandler{session: session, svc: svc}
 }
 
 func (h *WorkspaceHandler) Register(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/workspace", h.get)
-	mux.HandleFunc("PATCH /api/workspace", h.update)
+	mux.HandleFunc("GET /api/w/{ws}/workspace", h.get)
+	mux.HandleFunc("PATCH /api/w/{ws}/workspace", h.update)
 }
 
 type workspaceResponse struct {
@@ -37,7 +37,12 @@ func toWorkspaceResponse(p model.Profile) workspaceResponse {
 }
 
 func (h *WorkspaceHandler) get(w http.ResponseWriter, r *http.Request) {
-	profile, err := h.svc.Get(r.Context(), h.session)
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	profile, err := h.svc.Get(r.Context(), sess)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -46,12 +51,17 @@ func (h *WorkspaceHandler) get(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *WorkspaceHandler) update(w http.ResponseWriter, r *http.Request) {
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	var req updateWorkspaceRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeError(w, r, err)
 		return
 	}
-	profile, err := h.svc.Update(r.Context(), h.session, service.UpdateProfileInput{
+	profile, err := h.svc.Update(r.Context(), sess, service.UpdateProfileInput{
 		DisplayName:   req.UserName,
 		WorkspaceName: req.Name,
 	})

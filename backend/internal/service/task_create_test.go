@@ -35,7 +35,7 @@ func newTaskEnv(t *testing.T) taskEnv {
 
 func (e taskEnv) project(t *testing.T, name string) model.Project {
 	t.Helper()
-	p, err := e.projects.Create(context.Background(), e.session.WorkspaceID, CreateProjectInput{Name: name})
+	p, err := e.projects.Create(context.Background(), e.session, CreateProjectInput{Name: name})
 	if err != nil {
 		t.Fatalf("project Create() error = %v", err)
 	}
@@ -238,7 +238,7 @@ func TestTaskCreateNotFoundCases(t *testing.T) {
 			if err := repository.NewSessionRepository().InsertWorkspace(ctx, env.db, otherWorkspace, model.KindPersonal, "Other", nowUTC()); err != nil {
 				t.Fatal(err)
 			}
-			p, err := env.projects.Create(ctx, otherWorkspace, CreateProjectInput{Name: "foreign"})
+			p, err := env.projects.Create(ctx, inWorkspace(env.session, otherWorkspace), CreateProjectInput{Name: "foreign"})
 			if err != nil {
 				t.Fatal(err)
 			}

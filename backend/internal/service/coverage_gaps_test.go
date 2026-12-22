@@ -74,7 +74,7 @@ func TestRepositoryRunRecoversAndStopsWithContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
-		e.repos.Run(ctx, e.session)
+		e.repos.Run(ctx, func() model.Session { return e.session })
 		close(done)
 	}()
 

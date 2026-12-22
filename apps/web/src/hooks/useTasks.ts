@@ -20,6 +20,7 @@ import {
 } from "../api/client";
 import { planKey } from "./usePlans";
 import { relabelPin, unpinWhere } from "./usePins";
+import { useWorkspaceId } from "./useWorkspaceId";
 
 type CreateTaskVariables = {
     projectId: string;
@@ -36,33 +37,35 @@ export type MoveTaskVariables = MoveTaskInput & {
 // refetchIntervalMs keeps the list fresh while the caller is mounted (the
 // due-date notifications use it).
 export function useUpcomingTasks(refetchIntervalMs?: number) {
+    const ws = useWorkspaceId();
     return useQuery({
-        queryKey: ["tasks", "upcoming"],
-        queryFn: listUpcomingTasks,
+        queryKey: ["w", ws, "tasks", "upcoming"],
+        queryFn: () => listUpcomingTasks(ws),
         refetchInterval: refetchIntervalMs,
     });
 }
 
 // Task counts show up on the workspace, project and plan pages, so every
 // task write refreshes all project queries plus the upcoming list.
-function invalidateTaskViews(queryClient: ReturnType<typeof useQueryClient>) {
+function invalidateTaskViews(ws: string, queryClient: ReturnType<typeof useQueryClient>) {
     return Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["tasks"] }),
-        queryClient.invalidateQueries({ queryKey: ["projects"] }),
+        queryClient.invalidateQueries({ queryKey: ["w", ws, "tasks"] }),
+        queryClient.invalidateQueries({ queryKey: ["w", ws, "projects"] }),
     ]);
 }
 
 export function useCreateTask() {
+    const ws = useWorkspaceId();
     const queryClient = useQueryClient();
 
     return useMutation({
         mutationFn: ({ projectId, input }: CreateTaskVariables) =>
-            createTask(projectId, input),
+            createTask(ws, projectId, input),
         // A task created into a plan shows in that plan's lists at once as a
         // temporary row ("temp-" id); the refetch replaces it with the real one.
         onMutate: async ({ projectId, input, statusCategory }) => {
             if (!input.planId || !input.statusId) return undefined;
-            const key = planTasksKey(projectId, input.planId);
+            const key = planTasksKey(ws, projectId, input.planId);
             await queryClient.cancelQueries({ queryKey: key });
             const previous = queryClient.getQueryData<PlanTask[]>(key);
             const temp: PlanTask = {
@@ -94,25 +97,26 @@ export function useCreateTask() {
             if (context?.previous)
                 queryClient.setQueryData(context.key, context.previous);
         },
-        onSettled: () => invalidateTaskViews(queryClient),
+        onSettled: () => invalidateTaskViews(ws, queryClient),
     });
 }
 
 // The plan task lists live at [...planKey, "tasks"]; the upcoming list at
-// ["tasks", "upcoming"] has a different shape.
+// ["w", ws, "tasks", "upcoming"] has a different shape.
 function isPlanTasksQuery(query: { queryKey: readonly unknown[] }): boolean {
     const key = query.queryKey;
-    return key[key.length - 1] === "tasks" && key[0] !== "tasks";
+    return key[key.length - 1] === "tasks" && key[2] !== "tasks";
 }
 
-function planTasksKey(projectId: string, planId: string) {
-    return [...planKey(projectId, planId), "tasks"];
+function planTasksKey(ws: string, projectId: string, planId: string) {
+    return [...planKey(ws, projectId, planId), "tasks"];
 }
 
 export function usePlanTasks(projectId: string, planId: string) {
+    const ws = useWorkspaceId();
     return useQuery({
-        queryKey: planTasksKey(projectId, planId),
-        queryFn: () => listPlanTasks(projectId, planId),
+        queryKey: planTasksKey(ws, projectId, planId),
+        queryFn: () => listPlanTasks(ws, projectId, planId),
         enabled: projectId !== "" && planId !== "",
     });
 }
@@ -138,12 +142,13 @@ function applyMove(tasks: PlanTask[], move: MoveTaskVariables): PlanTask[] {
 }
 
 export function useMoveTask(projectId: string, planId: string) {
+    const ws = useWorkspaceId();
     const queryClient = useQueryClient();
-    const key = planTasksKey(projectId, planId);
+    const key = planTasksKey(ws, projectId, planId);
 
     return useMutation({
         mutationFn: ({ taskId, statusId, index }: MoveTaskVariables) =>
-            moveTask(taskId, { statusId, index }),
+            moveTask(ws, taskId, { statusId, index }),
         onMutate: async (move) => {
             queryClient.setQueryData<PlanTask[]>(
                 key,
@@ -162,23 +167,24 @@ export function useMoveTask(projectId: string, planId: string) {
         onSettled: () =>
             Promise.all([
                 queryClient.invalidateQueries({
-                    queryKey: planKey(projectId, planId),
+                    queryKey: planKey(ws, projectId, planId),
                 }),
                 queryClient.invalidateQueries({
-                    queryKey: ["tasks", "upcoming"],
+                    queryKey: ["w", ws, "tasks", "upcoming"],
                 }),
             ]),
     });
 }
 
 export function useDeleteTask() {
+    const ws = useWorkspaceId();
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: deleteTask,
+        mutationFn: (arg: Parameters<typeof deleteTask>[1]) => deleteTask(ws, arg),
         onSuccess: (_data, taskId) => {
             unpinWhere((pin) => pin.kind === "task" && pin.id === taskId);
-            return invalidateTaskViews(queryClient);
+            return invalidateTaskViews(ws, queryClient);
         },
     });
 }
@@ -189,11 +195,12 @@ type UpdateTaskVariables = {
 };
 
 export function useUpdateTask() {
+    const ws = useWorkspaceId();
     const queryClient = useQueryClient();
 
     return useMutation({
         mutationFn: ({ taskId, input }: UpdateTaskVariables) =>
-            updateTask(taskId, input),
+            updateTask(ws, taskId, input),
         // Dragging between groups or days should not wait for the server:
         // the plan lists show the new values at once, and the refetch after
         // the write brings the real ones.
@@ -225,28 +232,30 @@ export function useUpdateTask() {
         onSuccess: (task) => {
             relabelPin("task", task.id, task.title);
         },
-        onSettled: () => invalidateTaskViews(queryClient),
+        onSettled: () => invalidateTaskViews(ws, queryClient),
     });
 }
 
-function subtasksKey(taskId: string) {
-    return ["tasks", taskId, "subtasks"];
+function subtasksKey(ws: string, taskId: string) {
+    return ["w", ws, "tasks", taskId, "subtasks"];
 }
 
 export function useSubtasks(taskId: string) {
+    const ws = useWorkspaceId();
     return useQuery({
-        queryKey: subtasksKey(taskId),
-        queryFn: () => listSubtasks(taskId),
+        queryKey: subtasksKey(ws, taskId),
+        queryFn: () => listSubtasks(ws, taskId),
         enabled: taskId !== "",
     });
 }
 
 export function useCreateSubtask(parentId: string) {
+    const ws = useWorkspaceId();
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: (title: string) => createSubtask(parentId, title),
-        onSuccess: () => invalidateTaskViews(queryClient),
+        mutationFn: (title: string) => createSubtask(ws, parentId, title),
+        onSuccess: () => invalidateTaskViews(ws, queryClient),
     });
 }
 
@@ -258,12 +267,13 @@ type SetDoneVariables = {
 // Checks a subtask off (or back on). The checkbox flips at once; the refetch
 // afterwards brings the real completion time and the parent's counts.
 export function useSetSubtaskDone(parentId: string) {
+    const ws = useWorkspaceId();
     const queryClient = useQueryClient();
-    const key = subtasksKey(parentId);
+    const key = subtasksKey(ws, parentId);
 
     return useMutation({
         mutationFn: ({ taskId, done }: SetDoneVariables) =>
-            setTaskDone(taskId, done),
+            setTaskDone(ws, taskId, done),
         onMutate: async ({ taskId, done }) => {
             await queryClient.cancelQueries({ queryKey: key });
             queryClient.setQueryData<Subtask[]>(key, (old) =>
@@ -274,19 +284,20 @@ export function useSetSubtaskDone(parentId: string) {
                 ),
             );
         },
-        onSettled: () => invalidateTaskViews(queryClient),
+        onSettled: () => invalidateTaskViews(ws, queryClient),
     });
 }
 
 // Marks a plan task finished (or reopens it) without moving it on the board.
 // The check flips at once; the refetch brings the plan counts.
 export function useSetTaskDone(projectId: string, planId: string) {
+    const ws = useWorkspaceId();
     const queryClient = useQueryClient();
-    const key = planTasksKey(projectId, planId);
+    const key = planTasksKey(ws, projectId, planId);
 
     return useMutation({
         mutationFn: ({ taskId, done }: SetDoneVariables) =>
-            setTaskDone(taskId, done),
+            setTaskDone(ws, taskId, done),
         onMutate: async ({ taskId, done }) => {
             await queryClient.cancelQueries({ queryKey: key });
             queryClient.setQueryData<PlanTask[]>(key, (old) =>
@@ -297,6 +308,6 @@ export function useSetTaskDone(projectId: string, planId: string) {
                 ),
             );
         },
-        onSettled: () => invalidateTaskViews(queryClient),
+        onSettled: () => invalidateTaskViews(ws, queryClient),
     });
 }

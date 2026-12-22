@@ -45,8 +45,9 @@ func (e commentEnv) foreignComment(t *testing.T, taskID string) model.Comment {
 	if _, err := e.db.Exec(`INSERT INTO users (id, display_name, created_at, updated_at) VALUES (?, 'other', ?, ?)`, userID, now, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.db.Exec(`INSERT INTO memberships (id, workspace_id, user_id, role, joined_at, updated_at) VALUES (?, ?, ?, 'member', ?, ?)`,
-		membershipID, e.session.WorkspaceID, userID, now, now); err != nil {
+	if _, err := e.db.Exec(`INSERT INTO memberships (id, workspace_id, user_id, role_id, joined_at, updated_at)
+		SELECT ?, ?, ?, id, ?, ? FROM roles WHERE workspace_id = ? AND system_key = 'member'`,
+		membershipID, e.session.WorkspaceID, userID, now, now, e.session.WorkspaceID); err != nil {
 		t.Fatal(err)
 	}
 	c := model.Comment{ID: model.NewID(), WorkspaceID: e.session.WorkspaceID, TaskID: taskID, AuthorID: membershipID, Body: "theirs"}
@@ -200,18 +201,18 @@ func TestCommentsDeletedWithTheirTask(t *testing.T) {
 			}
 		}},
 		{"status", func(t *testing.T, env commentEnv, project model.Project, planID string, task model.Task) {
-			if err := env.projects.DeleteStatus(context.Background(), env.session.WorkspaceID, project.ID, planID, task.StatusID); err != nil {
+			if err := env.projects.DeleteStatus(context.Background(), env.session, project.ID, planID, task.StatusID); err != nil {
 				t.Fatal(err)
 			}
 		}},
 		{"plan", func(t *testing.T, env commentEnv, project model.Project, planID string, _ model.Task) {
 			env.createPlan(t, project.ID, "Spare")
-			if err := env.projects.DeletePlan(context.Background(), env.session.WorkspaceID, project.ID, planID); err != nil {
+			if err := env.projects.DeletePlan(context.Background(), env.session, project.ID, planID); err != nil {
 				t.Fatal(err)
 			}
 		}},
 		{"project", func(t *testing.T, env commentEnv, project model.Project, _ string, _ model.Task) {
-			if err := env.projects.Delete(context.Background(), env.session.WorkspaceID, project.ID); err != nil {
+			if err := env.projects.Delete(context.Background(), env.session, project.ID); err != nil {
 				t.Fatal(err)
 			}
 		}},

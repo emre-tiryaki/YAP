@@ -3,6 +3,7 @@ import { useDeleteProject, useUpdateProject } from "../hooks/useProjects";
 import { useTranslate } from "../hooks/useTranslate";
 import type { CardAction } from "../types/cardAction";
 import type { Project } from "../types/project";
+import { AccessDialog } from "./AccessDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { EditDetailsDialog } from "./EditDetailsDialog";
 import { RenameDialog } from "./RenameDialog";
@@ -89,6 +90,11 @@ export function ProjectDialogs({
                         },
                     })
                 }
+                onClose={close}
+            />
+            <AccessDialog
+                isOpen={action === "access"}
+                projectId={project.id}
                 onClose={close}
             />
         </>

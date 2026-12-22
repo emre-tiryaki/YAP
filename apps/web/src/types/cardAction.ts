@@ -1,1 +1,1 @@
-export type CardAction = "rename" | "edit" | "delete";
+export type CardAction = "rename" | "edit" | "delete" | "access";

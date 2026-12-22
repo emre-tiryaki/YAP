@@ -263,7 +263,7 @@ func TestTaskListUpcoming(t *testing.T) {
 	db := newTestDB(t)
 	repo := NewTaskRepository()
 	s := seedWorkspace(t, db, "owner")
-	colleague := addMember(t, db, s.WorkspaceID)
+	colleague := addMember(t, db, s)
 	foreign := seedWorkspace(t, db, "foreign")
 
 	p := seedProject(t, db, s.WorkspaceID, "Alpha", baseNow)
@@ -310,7 +310,7 @@ func TestTaskListUpcoming(t *testing.T) {
 	mustExec(t, db, `UPDATE task_assignees SET removed_at = ? WHERE task_id = ?`, baseNow, removedAssignee.ID)
 	mustExec(t, db, `UPDATE projects SET deleted_at = ? WHERE id = ?`, baseNow, deletedProject.ID)
 
-	got, err := repo.ListUpcoming(ctx, db, s.WorkspaceID, s.MembershipID, 10)
+	got, err := repo.ListUpcoming(ctx, db, s.WorkspaceID, s.MembershipID, 10, model.Viewer{Bypass: true})
 	if err != nil {
 		t.Fatalf("ListUpcoming() error = %v", err)
 	}
@@ -347,7 +347,7 @@ func TestTaskListUpcoming(t *testing.T) {
 		t.Errorf("undated DueDate = %v, want nil", got[3].DueDate)
 	}
 
-	limited, err := repo.ListUpcoming(ctx, db, s.WorkspaceID, s.MembershipID, 2)
+	limited, err := repo.ListUpcoming(ctx, db, s.WorkspaceID, s.MembershipID, 2, model.Viewer{Bypass: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -355,7 +355,7 @@ func TestTaskListUpcoming(t *testing.T) {
 		t.Errorf("limited = %+v", limited)
 	}
 
-	colleagueTasks, err := repo.ListUpcoming(ctx, db, s.WorkspaceID, colleague, 10)
+	colleagueTasks, err := repo.ListUpcoming(ctx, db, s.WorkspaceID, colleague, 10, model.Viewer{Bypass: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,7 +368,7 @@ func TestTaskListUpcomingEmptyIsNonNil(t *testing.T) {
 	db := newTestDB(t)
 	s := seedWorkspace(t, db, "owner")
 
-	got, err := NewTaskRepository().ListUpcoming(context.Background(), db, s.WorkspaceID, s.MembershipID, 10)
+	got, err := NewTaskRepository().ListUpcoming(context.Background(), db, s.WorkspaceID, s.MembershipID, 10, model.Viewer{Bypass: true})
 	if err != nil {
 		t.Fatalf("ListUpcoming() error = %v", err)
 	}
@@ -387,7 +387,7 @@ func TestTaskListUpcomingInvalidDueDate(t *testing.T) {
 	assign(t, db, s.WorkspaceID, task.ID, s.MembershipID)
 	mustExec(t, db, `UPDATE tasks SET due_date = 'not-a-date' WHERE id = ?`, task.ID)
 
-	_, err := NewTaskRepository().ListUpcoming(context.Background(), db, s.WorkspaceID, s.MembershipID, 10)
+	_, err := NewTaskRepository().ListUpcoming(context.Background(), db, s.WorkspaceID, s.MembershipID, 10, model.Viewer{Bypass: true})
 	if err == nil {
 		t.Fatal("ListUpcoming() expected an error for an unparsable due date")
 	}

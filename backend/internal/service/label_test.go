@@ -250,7 +250,7 @@ func TestDeletingTasksPlansAndProjectsClosesTheirLabelLinks(t *testing.T) {
 	if err := env.setLabels(t, other.ID, label); err != nil {
 		t.Fatal(err)
 	}
-	if err := env.projects.Delete(ctx, env.session.WorkspaceID, project.ID); err != nil {
+	if err := env.projects.Delete(ctx, env.session, project.ID); err != nil {
 		t.Fatal(err)
 	}
 	if open() != 0 {

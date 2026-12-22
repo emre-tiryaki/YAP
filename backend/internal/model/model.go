@@ -25,7 +25,39 @@ type Session struct {
 	DisplayName   string
 	WorkspaceID   string
 	WorkspaceName string
+	WorkspaceKind string
 	MembershipID  string
+	RoleID        string
+	// RoleKey is the role's system key, "" for a custom role.
+	RoleKey     string
+	Permissions []string
+	// Bypass is true for owners and roles with access.bypass.
+	Bypass bool
+	// TeamIDs are the live teams the membership belongs to.
+	TeamIDs []string
+}
+
+// Viewer is what project and plan visibility depends on.
+type Viewer struct {
+	RoleID  string
+	TeamIDs []string
+	Bypass  bool
+}
+
+func (s Session) Viewer() Viewer {
+	return Viewer{RoleID: s.RoleID, TeamIDs: s.TeamIDs, Bypass: s.Bypass}
+}
+
+// WorkspaceInfo is one workspace a user is a live member of.
+type WorkspaceInfo struct {
+	ID           string
+	Name         string
+	Kind         string
+	MembershipID string
+	RoleID       string
+	RoleKey      string
+	RoleName     string
+	Permissions  []string
 }
 
 // Profile is the editable identity shown for a session: the user's display
@@ -44,6 +76,7 @@ type Project struct {
 	Icon        string
 	// Identifier is the short project code of task keys, e.g. "ABC" in ABC-12.
 	Identifier string
+	Restricted bool
 	TaskCount  int
 	DoneCount  int
 }
@@ -57,6 +90,7 @@ type Plan struct {
 	Name        string
 	Description string
 	Icon        string
+	Restricted  bool
 	TaskCount   int
 	DoneCount   int
 }

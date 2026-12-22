@@ -18,8 +18,10 @@ import { Menu } from "./Menu";
 import { MenuItem } from "./MenuItem";
 import { RenameDialog } from "./RenameDialog";
 import { Skeleton } from "./Skeleton";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 export function AiChatList({ activeChatId }: { activeChatId: string | null }) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const navigate = useNavigate();
     const [search, setSearch] = useState("");
@@ -40,7 +42,7 @@ export function AiChatList({ activeChatId }: { activeChatId: string | null }) {
                 variant="primary"
                 size="lg"
                 leadingIcon={FiPlus}
-                onClick={() => void navigate("/assistant")}
+                onClick={() => void navigate(`/w/${ws}/assistant`)}
             >
                 {t("assistant.new")}
             </Button>
@@ -89,7 +91,7 @@ export function AiChatList({ activeChatId }: { activeChatId: string | null }) {
                                         }`}
                                     >
                                         <Link
-                                            to={`/assistant/${chat.id}`}
+                                            to={`/w/${ws}/assistant/${chat.id}`}
                                             aria-current={chat.id === activeChatId ? "page" : undefined}
                                             className="flex h-8 min-w-0 flex-1 items-center gap-1.5 px-2 text-body-xs text-fg"
                                         >
@@ -164,7 +166,7 @@ export function AiChatList({ activeChatId }: { activeChatId: string | null }) {
                     deleting &&
                     remove.mutate(deleting.id, {
                         onSuccess: () => {
-                            if (deleting.id === activeChatId) void navigate("/assistant");
+                            if (deleting.id === activeChatId) void navigate(`/w/${ws}/assistant`);
                             setDeleting(null);
                         },
                     })

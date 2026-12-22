@@ -1,3 +1,5 @@
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
+import { PERM } from "../util/permissions";
 import { useRef, useState, type FormEvent } from "react";
 import {
     DndContext,
@@ -240,9 +242,10 @@ function Chip({
     overlay?: boolean;
 }) {
     const isTemp = task.id.startsWith("temp-");
+    const canEdit = useCurrentWorkspace().can(PERM.taskEdit);
     const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
         id: task.id,
-        disabled: overlay || isTemp,
+        disabled: overlay || isTemp || !canEdit,
     });
     const isDone = task.completedAt !== null;
 

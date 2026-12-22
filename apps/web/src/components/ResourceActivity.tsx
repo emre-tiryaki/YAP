@@ -6,6 +6,7 @@ import { useTranslate, type TranslationKey } from "../hooks/useTranslate";
 import type { ResourceEvent, ResourceEventScope } from "../types/resource";
 import { isWithinLastMinute } from "../util/date";
 import { formatSize } from "../util/resources";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 type ResourceActivityProps = {
     scope: ResourceEventScope;
@@ -59,6 +60,7 @@ function fill(template: string, values: Record<string, ReactNode>): ReactNode[] 
 }
 
 function EventItem({ event }: { event: ResourceEvent }) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const format = useDateFormat();
     const d = event.details;
@@ -80,7 +82,7 @@ function EventItem({ event }: { event: ResourceEvent }) {
                         actor: <strong className="font-medium text-gray-900">{event.actorName}</strong>,
                         name: (
                             <Link
-                                to={`/resources/${event.resourceId}`}
+                                to={`/w/${ws}/resources/${event.resourceId}`}
                                 className="font-medium text-gray-900 hover:underline"
                             >
                                 {d.name}

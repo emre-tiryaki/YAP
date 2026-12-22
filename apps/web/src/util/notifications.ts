@@ -21,12 +21,12 @@ const reminderMs: Record<Reminder, number> = {
 
 type Translate = (key: TranslationKey) => string;
 
-export function taskHref(task: {
+export function taskHref(ws: string, task: {
     projectId: string;
     planId: string;
     id: string;
 }): string {
-    return `/projects/${task.projectId}/plans/${task.planId}?task=${task.id}`;
+    return `/w/${ws}/projects/${task.projectId}/plans/${task.planId}?task=${task.id}`;
 }
 
 // A due date is a local calendar day (stored as its local midnight). The
@@ -66,6 +66,7 @@ function dueLabel(due: Date, now: Date, t: Translate, locale: string): string {
 // The notifications the user's open tasks call for right now. Overdue tasks
 // are summed up in one notification a day.
 export function taskNotifications(
+    ws: string,
     tasks: Task[],
     settings: NotificationSettings,
     now: Date,
@@ -86,7 +87,7 @@ export function taskNotifications(
                 kind: "dueSoon",
                 title: task.title,
                 body: `${dueLabel(task.dueDate, now, t, locale)} · ${task.projectName}`,
-                href: taskHref(task),
+                href: taskHref(ws, task),
             });
         }
     }
@@ -104,7 +105,7 @@ export function taskNotifications(
                 .map((task) => task.title)
                 .join(", ")
                 .concat(overdue.length > 3 ? ", …" : ""),
-            href: overdue.length === 1 ? taskHref(first) : "/home",
+            href: overdue.length === 1 ? taskHref(ws, first) : `/w/${ws}/home`,
         });
     }
     return out;
@@ -113,6 +114,7 @@ export function taskNotifications(
 const maxCommentPreview = 140;
 
 export function commentNotification(
+    ws: string,
     comment: RecentComment,
     t: Translate,
 ): AppNotification {
@@ -127,7 +129,7 @@ export function commentNotification(
             body.length > maxCommentPreview
                 ? `${body.slice(0, maxCommentPreview)}…`
                 : body,
-        href: taskHref({
+        href: taskHref(ws, {
             projectId: comment.projectId,
             planId: comment.planId,
             id: comment.parentId ?? comment.taskId,

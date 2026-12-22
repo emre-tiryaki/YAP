@@ -39,12 +39,15 @@ func (*TaskActivityRepository) InsertEvent(ctx context.Context, q database.DBTX,
 }
 
 // ListEvents returns a task's events, oldest first.
-func (*TaskActivityRepository) ListEvents(ctx context.Context, q database.DBTX, workspaceID, taskID string) ([]model.TaskEvent, error) {
+func (*TaskActivityRepository) ListEvents(ctx context.Context, q database.DBTX, workspaceID, taskID string, v model.Viewer) ([]model.TaskEvent, error) {
 	rows, err := q.QueryContext(ctx,
-		`SELECT id, actor_id, action, details, created_at FROM task_events
-		 WHERE workspace_id = ? AND task_id = ? AND deleted_at IS NULL
-		 ORDER BY created_at, id`,
-		workspaceID, taskID,
+		`SELECT e.id, e.actor_id, e.action, e.details, e.created_at FROM task_events e
+		 JOIN tasks t ON t.id = e.task_id AND t.workspace_id = e.workspace_id
+		 JOIN plans pl ON pl.id = t.plan_id AND pl.workspace_id = t.workspace_id
+		 JOIN projects p ON p.id = pl.project_id AND p.workspace_id = pl.workspace_id
+		 WHERE e.workspace_id = ? AND e.task_id = ? AND e.deleted_at IS NULL AND `+visiblePlan("pl", "p")+`
+		 ORDER BY e.created_at, e.id`,
+		append([]any{workspaceID, taskID}, planArgs(v)...)...,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list task events: %w", err)
@@ -102,10 +105,13 @@ func (*TaskActivityRepository) LabelNames(ctx context.Context, q database.DBTX, 
 }
 
 // TaskSummary returns the project and title of a live task, or sql.ErrNoRows.
-func (*TaskActivityRepository) TaskSummary(ctx context.Context, q database.DBTX, workspaceID, taskID string) (projectID, title string, err error) {
+func (*TaskActivityRepository) TaskSummary(ctx context.Context, q database.DBTX, workspaceID, taskID string, v model.Viewer) (projectID, title string, err error) {
 	err = q.QueryRowContext(ctx,
-		`SELECT project_id, title FROM tasks WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`,
-		taskID, workspaceID,
+		`SELECT t.project_id, t.title FROM tasks t
+		 JOIN plans pl ON pl.id = t.plan_id AND pl.workspace_id = t.workspace_id
+		 JOIN projects p ON p.id = pl.project_id AND p.workspace_id = pl.workspace_id
+		 WHERE t.id = ? AND t.workspace_id = ? AND t.deleted_at IS NULL AND `+visiblePlan("pl", "p"),
+		append([]any{taskID, workspaceID}, planArgs(v)...)...,
 	).Scan(&projectID, &title)
 	if err != nil {
 		return "", "", fmt.Errorf("task summary: %w", err)
@@ -184,16 +190,19 @@ func (*TaskActivityRepository) RelationKindBetween(ctx context.Context, q databa
 
 // ListRelations returns the live relations of a task, read from the task's
 // side, with the other task's summary. Relations to deleted tasks are left out.
-func (*TaskActivityRepository) ListRelations(ctx context.Context, q database.DBTX, workspaceID, taskID string) ([]model.TaskRelation, error) {
+func (*TaskActivityRepository) ListRelations(ctx context.Context, q database.DBTX, workspaceID, taskID string, v model.Viewer) ([]model.TaskRelation, error) {
 	rows, err := q.QueryContext(ctx,
 		`SELECT r.kind, r.task_id = ?, o.id, o.title, COALESCE(o.number, 0), o.project_id, o.plan_id, o.completed_at
 		 FROM task_relations r
 		 JOIN tasks o ON o.workspace_id = r.workspace_id
 		             AND o.id = CASE WHEN r.task_id = ? THEN r.related_task_id ELSE r.task_id END
+		 JOIN plans pl ON pl.id = o.plan_id AND pl.workspace_id = o.workspace_id
+		 JOIN projects p ON p.id = pl.project_id AND p.workspace_id = pl.workspace_id
 		 WHERE r.workspace_id = ? AND r.removed_at IS NULL AND o.deleted_at IS NULL
 		   AND (r.task_id = ? OR r.related_task_id = ?)
+		   AND `+visiblePlan("pl", "p")+`
 		 ORDER BY r.created_at, o.id`,
-		taskID, taskID, workspaceID, taskID, taskID,
+		append([]any{taskID, taskID, workspaceID, taskID, taskID}, planArgs(v)...)...,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list task relations: %w", err)

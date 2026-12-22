@@ -12,6 +12,7 @@ import { CreateProjectForm } from "../components/CreateProjectForm";
 import { MiniCalendar } from "../components/MiniCalendar";
 import { TaskList } from "../components/TaskList";
 import { CreateTaskForm } from "../components/CreateTaskForm";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 // The home page shows a short preview of each list; the full lists live on
 // the projects and upcoming tasks pages.
@@ -28,6 +29,7 @@ function loadView(): ProjectView {
 }
 
 export default function WorkspaceHomePage() {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const workspace = useWorkspace();
     const projects = useProjects();
@@ -48,8 +50,8 @@ export default function WorkspaceHomePage() {
 
     const projectItems = projects.data ?? [];
     const breadcrumb: BreadcrumbItem[] = [
-        { label: t("sidebar.home"), to: "/home" },
-        { label: workspace.data?.name ?? "", to: "/home" },
+        { label: t("sidebar.home"), to: `/w/${ws}/home` },
+        { label: workspace.data?.name ?? "", to: `/w/${ws}/home` },
     ].filter((item) => item.label);
 
     return (

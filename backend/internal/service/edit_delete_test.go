@@ -23,7 +23,7 @@ func (e taskEnv) nullableColumn(t *testing.T, query string, args ...any) *string
 
 func (e taskEnv) createPlan(t *testing.T, projectID, name string) model.Plan {
 	t.Helper()
-	plan, err := e.projects.CreatePlan(context.Background(), e.session.WorkspaceID, projectID, CreatePlanInput{Name: name})
+	plan, err := e.projects.CreatePlan(context.Background(), e.session, projectID, CreatePlanInput{Name: name})
 	if err != nil {
 		t.Fatalf("CreatePlan(%q) error = %v", name, err)
 	}
@@ -46,14 +46,14 @@ func TestProjectUpdate(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
 			env := newTaskEnv(t)
-			created, err := env.projects.Create(ctx, env.session.WorkspaceID, CreateProjectInput{Name: "Alpha", Description: "first"})
+			created, err := env.projects.Create(ctx, env.session, CreateProjectInput{Name: "Alpha", Description: "first"})
 			if err != nil {
 				t.Fatal(err)
 			}
 			env.createTasks(t, created.ID, "one", "two")
 			before := env.nullableColumn(t, `SELECT updated_at FROM projects WHERE id = ?`, created.ID)
 
-			got, err := env.projects.Update(ctx, env.session.WorkspaceID, created.ID, tt.in)
+			got, err := env.projects.Update(ctx, env.session, created.ID, tt.in)
 			if err != nil {
 				t.Fatalf("Update() error = %v", err)
 			}
@@ -64,7 +64,7 @@ func TestProjectUpdate(t *testing.T) {
 				t.Errorf("TaskCount = %d, want 2", got.TaskCount)
 			}
 
-			stored, err := env.projects.Get(ctx, env.session.WorkspaceID, created.ID)
+			stored, err := env.projects.Get(ctx, env.session, created.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -94,7 +94,7 @@ func TestProjectUpdateErrors(t *testing.T) {
 			UpdateProjectInput{Name: strPtr("x")}, ErrNotFound},
 		{"deleted project", func(t *testing.T, env taskEnv) string {
 			p := env.project(t, "gone")
-			if err := env.projects.Delete(context.Background(), env.session.WorkspaceID, p.ID); err != nil {
+			if err := env.projects.Delete(context.Background(), env.session, p.ID); err != nil {
 				t.Fatal(err)
 			}
 			return p.ID
@@ -104,7 +104,7 @@ func TestProjectUpdateErrors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			env := newTaskEnv(t)
 			id := tt.target(t, env)
-			if _, err := env.projects.Update(context.Background(), env.session.WorkspaceID, id, tt.in); !errors.Is(err, tt.wantErr) {
+			if _, err := env.projects.Update(context.Background(), env.session, id, tt.in); !errors.Is(err, tt.wantErr) {
 				t.Errorf("Update() error = %v, want %v", err, tt.wantErr)
 			}
 		})
@@ -116,10 +116,10 @@ func TestProjectUpdateOtherWorkspace(t *testing.T) {
 	env := newTaskEnv(t)
 	p := env.project(t, "Alpha")
 
-	if _, err := env.projects.Update(ctx, model.NewID(), p.ID, UpdateProjectInput{Name: strPtr("x")}); !errors.Is(err, ErrNotFound) {
+	if _, err := env.projects.Update(ctx, inWorkspace(env.session, model.NewID()), p.ID, UpdateProjectInput{Name: strPtr("x")}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Update() error = %v, want ErrNotFound", err)
 	}
-	if err := env.projects.Delete(ctx, model.NewID(), p.ID); !errors.Is(err, ErrNotFound) {
+	if err := env.projects.Delete(ctx, inWorkspace(env.session, model.NewID()), p.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Delete() error = %v, want ErrNotFound", err)
 	}
 }
@@ -148,7 +148,7 @@ func TestProjectDeleteSoftDeletesChildren(t *testing.T) {
 	other := env.project(t, "Other")
 	otherTasks := env.createTasks(t, other.ID, "keep")
 
-	if err := env.projects.Delete(ctx, env.session.WorkspaceID, project.ID); err != nil {
+	if err := env.projects.Delete(ctx, env.session, project.ID); err != nil {
 		t.Fatalf("Delete() error = %v", err)
 	}
 
@@ -184,20 +184,20 @@ func TestProjectDeleteSoftDeletesChildren(t *testing.T) {
 		t.Errorf("other project plans = %d, want 1", open)
 	}
 
-	projects, err := env.projects.List(ctx, env.session.WorkspaceID)
+	projects, err := env.projects.List(ctx, env.session)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(projects) != 1 || projects[0].ID != other.ID {
 		t.Errorf("List() = %+v, want only Other", projects)
 	}
-	if _, err := env.projects.Get(ctx, env.session.WorkspaceID, project.ID); !errors.Is(err, ErrNotFound) {
+	if _, err := env.projects.Get(ctx, env.session, project.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Get() error = %v, want ErrNotFound", err)
 	}
-	if err := env.projects.Delete(ctx, env.session.WorkspaceID, project.ID); !errors.Is(err, ErrNotFound) {
+	if err := env.projects.Delete(ctx, env.session, project.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("second Delete() error = %v, want ErrNotFound", err)
 	}
-	if err := env.projects.Delete(ctx, env.session.WorkspaceID, model.NewID()); !errors.Is(err, ErrNotFound) {
+	if err := env.projects.Delete(ctx, env.session, model.NewID()); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Delete(unknown) error = %v, want ErrNotFound", err)
 	}
 }
@@ -220,7 +220,7 @@ func TestPlanUpdate(t *testing.T) {
 			ctx := context.Background()
 			env := newTaskEnv(t)
 			project := env.project(t, "Alpha")
-			plan, err := env.projects.CreatePlan(ctx, env.session.WorkspaceID, project.ID, CreatePlanInput{Name: "Sprint", Description: "goals"})
+			plan, err := env.projects.CreatePlan(ctx, env.session, project.ID, CreatePlanInput{Name: "Sprint", Description: "goals"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -228,7 +228,7 @@ func TestPlanUpdate(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			got, err := env.projects.UpdatePlan(ctx, env.session.WorkspaceID, project.ID, plan.ID, tt.in)
+			got, err := env.projects.UpdatePlan(ctx, env.session, project.ID, plan.ID, tt.in)
 			if err != nil {
 				t.Fatalf("UpdatePlan() error = %v", err)
 			}
@@ -239,7 +239,7 @@ func TestPlanUpdate(t *testing.T) {
 				t.Errorf("TaskCount = %d, want 1", got.TaskCount)
 			}
 
-			stored, err := env.projects.GetPlan(ctx, env.session.WorkspaceID, project.ID, plan.ID)
+			stored, err := env.projects.GetPlan(ctx, env.session, project.ID, plan.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -283,7 +283,7 @@ func TestPlanUpdateErrors(t *testing.T) {
 		{"deleted plan", func(t *testing.T, env taskEnv) ids {
 			p := env.project(t, "Alpha")
 			plan := env.createPlan(t, p.ID, "Gone")
-			if err := env.projects.DeletePlan(context.Background(), env.session.WorkspaceID, p.ID, plan.ID); err != nil {
+			if err := env.projects.DeletePlan(context.Background(), env.session, p.ID, plan.ID); err != nil {
 				t.Fatal(err)
 			}
 			return ids{p.ID, plan.ID}
@@ -293,7 +293,7 @@ func TestPlanUpdateErrors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			env := newTaskEnv(t)
 			target := tt.setup(t, env)
-			_, err := env.projects.UpdatePlan(context.Background(), env.session.WorkspaceID, target.projectID, target.planID, tt.in)
+			_, err := env.projects.UpdatePlan(context.Background(), env.session, target.projectID, target.planID, tt.in)
 			if !errors.Is(err, tt.wantErr) {
 				t.Errorf("UpdatePlan() error = %v, want %v", err, tt.wantErr)
 			}
@@ -306,11 +306,11 @@ func TestPlanUpdateNameOfDeletedPlanIsFree(t *testing.T) {
 	env := newTaskEnv(t)
 	project := env.project(t, "Alpha")
 	gone := env.createPlan(t, project.ID, "Old")
-	if err := env.projects.DeletePlan(ctx, env.session.WorkspaceID, project.ID, gone.ID); err != nil {
+	if err := env.projects.DeletePlan(ctx, env.session, project.ID, gone.ID); err != nil {
 		t.Fatal(err)
 	}
 
-	got, err := env.projects.UpdatePlan(ctx, env.session.WorkspaceID, project.ID, env.planOf(t, project.ID), UpdatePlanInput{Name: strPtr("Old")})
+	got, err := env.projects.UpdatePlan(ctx, env.session, project.ID, env.planOf(t, project.ID), UpdatePlanInput{Name: strPtr("Old")})
 	if err != nil {
 		t.Fatalf("UpdatePlan() error = %v", err)
 	}
@@ -331,7 +331,7 @@ func TestPlanDeleteSoftDeletesStatusesAndTasks(t *testing.T) {
 	}
 	kept := env.createTasks(t, project.ID, "in main")
 
-	if err := env.projects.DeletePlan(ctx, env.session.WorkspaceID, project.ID, plan.ID); err != nil {
+	if err := env.projects.DeletePlan(ctx, env.session, project.ID, plan.ID); err != nil {
 		t.Fatalf("DeletePlan() error = %v", err)
 	}
 
@@ -357,24 +357,24 @@ func TestPlanDeleteSoftDeletesStatusesAndTasks(t *testing.T) {
 		t.Errorf("main plan statuses = %d, want 3", len(got))
 	}
 
-	plans, err := env.projects.Plans(ctx, env.session.WorkspaceID, project.ID)
+	plans, err := env.projects.Plans(ctx, env.session, project.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(plans) != 1 || plans[0].ID != mainPlan {
 		t.Errorf("Plans() = %+v, want only main plan", plans)
 	}
-	stored, err := env.projects.Get(ctx, env.session.WorkspaceID, project.ID)
+	stored, err := env.projects.Get(ctx, env.session, project.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if stored.TaskCount != 1 {
 		t.Errorf("project TaskCount = %d, want 1", stored.TaskCount)
 	}
-	if _, err := env.projects.GetPlan(ctx, env.session.WorkspaceID, project.ID, plan.ID); !errors.Is(err, ErrNotFound) {
+	if _, err := env.projects.GetPlan(ctx, env.session, project.ID, plan.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("GetPlan() error = %v, want ErrNotFound", err)
 	}
-	if err := env.projects.DeletePlan(ctx, env.session.WorkspaceID, project.ID, plan.ID); !errors.Is(err, ErrNotFound) {
+	if err := env.projects.DeletePlan(ctx, env.session, project.ID, plan.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("second DeletePlan() error = %v, want ErrNotFound", err)
 	}
 
@@ -388,7 +388,7 @@ func TestPlanDeleteKeepsOneWholeProjectPlan(t *testing.T) {
 	project := env.project(t, "Alpha")
 	mainPlan := env.planOf(t, project.ID)
 
-	if err := env.projects.DeletePlan(ctx, env.session.WorkspaceID, project.ID, mainPlan); !errors.Is(err, ErrConflict) {
+	if err := env.projects.DeletePlan(ctx, env.session, project.ID, mainPlan); !errors.Is(err, ErrConflict) {
 		t.Fatalf("DeletePlan(last plan) error = %v, want ErrConflict", err)
 	}
 	if env.nullableColumn(t, `SELECT deleted_at FROM plans WHERE id = ?`, mainPlan) != nil {
@@ -398,7 +398,7 @@ func TestPlanDeleteKeepsOneWholeProjectPlan(t *testing.T) {
 	// With a second plan the original default plan can go, and new tasks
 	// without an explicit plan land in the remaining one.
 	second := env.createPlan(t, project.ID, "Second")
-	if err := env.projects.DeletePlan(ctx, env.session.WorkspaceID, project.ID, mainPlan); err != nil {
+	if err := env.projects.DeletePlan(ctx, env.session, project.ID, mainPlan); err != nil {
 		t.Fatalf("DeletePlan() error = %v", err)
 	}
 	task, err := env.tasks.Create(ctx, env.session, project.ID, CreateTaskInput{Title: "t"})
@@ -427,7 +427,7 @@ func TestPlanDeleteErrors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if err := env.projects.DeletePlan(ctx, env.session.WorkspaceID, tt.projectID, tt.planID); !errors.Is(err, ErrNotFound) {
+			if err := env.projects.DeletePlan(ctx, env.session, tt.projectID, tt.planID); !errors.Is(err, ErrNotFound) {
 				t.Errorf("DeletePlan() error = %v, want ErrNotFound", err)
 			}
 		})

@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/emre-tiryaki/YAP/backend/internal/model"
+	"github.com/emre-tiryaki/YAP/backend/internal/syncclient"
 )
 
 var (
@@ -24,7 +25,28 @@ var (
 	ErrInvalidDateRange = fmt.Errorf("%w: start date after due date", ErrInvalidInput)
 	// ErrRelationExists is a conflict: the two tasks already have a relation.
 	ErrRelationExists = fmt.Errorf("%w: relation", ErrConflict)
-	ErrForbidden      = errors.New("forbidden")
+	// ErrRoleNameTaken is a conflict: a live role already has that name.
+	ErrRoleNameTaken = fmt.Errorf("%w: role name", ErrConflict)
+	// ErrTeamNameTaken is a conflict: a live team already has that name.
+	ErrTeamNameTaken = fmt.Errorf("%w: team name", ErrConflict)
+	// ErrAccessListExcludesSelf means the access list would hide the item
+	// from the member who sets it.
+	ErrAccessListExcludesSelf = errors.New("access list excludes self")
+	// ErrLastOwner means the change would leave the workspace without an owner.
+	ErrLastOwner = errors.New("last owner")
+	// ErrRoleInUse means a live membership still uses the role.
+	ErrRoleInUse = errors.New("role in use")
+	ErrForbidden = errors.New("forbidden")
+	// ErrServerUnavailable means the sync server could not be reached.
+	ErrServerUnavailable = syncclient.ErrServerUnavailable
+	// ErrOfflineReadOnly means a team workspace cannot be changed while the
+	// server is unreachable or the device is logged out.
+	ErrOfflineReadOnly = syncclient.ErrOfflineReadOnly
+	// ErrLoginRequired means the action needs a server account on this device.
+	ErrLoginRequired = syncclient.ErrNotLoggedIn
+	// ErrResyncRequired means the pull cursor is older than the purge
+	// watermark: the client must reload the workspace from zero.
+	ErrResyncRequired = errors.New("resync required")
 	// ErrStale means the caller changed an older revision than the stored one.
 	ErrStale = errors.New("stale revision")
 	// ErrTooLarge means a request body exceeded the allowed size.

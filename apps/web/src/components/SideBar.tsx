@@ -33,9 +33,10 @@ import {
 } from "../hooks/usePreferences";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useProjects } from "../hooks/useProjects";
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
+import { PERM } from "../util/permissions";
 import { useShortcut } from "../hooks/useShortcut";
 import { useSidebarExpanded } from "../hooks/useSidebarExpanded";
-import { useWorkspace } from "../hooks/useWorkspace";
 import type { Pin } from "../types/pin";
 import { hasPinDrag, readPinDrag } from "../util/pinDrag";
 import { Button } from "./Button";
@@ -45,7 +46,10 @@ import { ProfileMenu } from "./ProfileMenu";
 import { SidebarNavItem } from "./SidebarNavItem";
 import { SidebarProjectItem } from "./SidebarProjectItem";
 import { SidebarSection } from "./SidebarSection";
+import { SyncStatusBadge } from "./SyncStatusBadge";
+import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { Tooltip } from "./Tooltip";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 const RAIL_WIDTH = 48;
 const RESIZE_STEP = 8;
@@ -79,11 +83,12 @@ function clampWidth(width: number) {
 }
 
 export function Sidebar() {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const { pathname } = useLocation();
     const { pins } = usePins();
     const projects = useProjects();
-    const workspace = useWorkspace();
+    const { can, isTeam } = useCurrentWorkspace();
     const expandedIds = useSidebarExpanded();
     const { sidebarCollapsed, sidebarWidth } = usePreferences();
     // Narrow screens always get the icon rail.
@@ -157,9 +162,10 @@ export function Sidebar() {
                 }`}
             >
                 {!collapsed && (
-                    <span className="truncate px-1 text-body-xs font-semibold text-fg">
-                        {workspace.data?.name ?? t("app.name")}
-                    </span>
+                    <div className="flex min-w-0 items-center gap-1">
+                        <WorkspaceSwitcher />
+                        <SyncStatusBadge />
+                    </div>
                 )}
                 <Tooltip
                     label={collapseLabel}
@@ -186,6 +192,7 @@ export function Sidebar() {
                 </Tooltip>
             </div>
 
+            {can(PERM.taskCreate) && (
             <div className="shrink-0 px-2 pb-2">
                 {collapsed ? (
                     <Tooltip label={t("sidebar.newTask")} side="right">
@@ -209,6 +216,7 @@ export function Sidebar() {
                     </Button>
                 )}
             </div>
+            )}
 
             <nav
                 aria-label={t("sidebar.nav.label")}
@@ -216,39 +224,43 @@ export function Sidebar() {
             >
                 <ul className="flex flex-col gap-0.5">
                     <SidebarNavItem
-                        to="/home"
+                        to={`/w/${ws}/home`}
                         label={t("sidebar.home")}
                         icon={FiHome}
-                        active={pathname === "/home"}
+                        active={pathname === `/w/${ws}/home`}
                         collapsed={collapsed}
                     />
                     <SidebarNavItem
-                        to="/tasks"
+                        to={`/w/${ws}/tasks`}
                         label={t("workspace.tasks.title")}
                         icon={FiCalendar}
-                        active={pathname === "/tasks"}
+                        active={pathname === `/w/${ws}/tasks`}
                         collapsed={collapsed}
                     />
+                    {!isTeam && (
+                        <>
                     <SidebarNavItem
-                        to="/assistant"
+                        to={`/w/${ws}/assistant`}
                         label={t("sidebar.assistant")}
                         icon={FiMessageSquare}
                         active={
-                            pathname === "/assistant" ||
-                            pathname.startsWith("/assistant/")
+                            pathname === `/w/${ws}/assistant` ||
+                            pathname.startsWith(`/w/${ws}/assistant/`)
                         }
                         collapsed={collapsed}
                     />
                     <SidebarNavItem
-                        to="/resources"
+                        to={`/w/${ws}/resources`}
                         label={t("sidebar.resources")}
                         icon={FiHardDrive}
                         active={
-                            pathname === "/resources" ||
-                            pathname.startsWith("/resources/")
+                            pathname === `/w/${ws}/resources` ||
+                            pathname.startsWith(`/w/${ws}/resources/`)
                         }
                         collapsed={collapsed}
                     />
+                        </>
+                    )}
                 </ul>
 
                 {(pins.length > 0 || !collapsed || isPinDragActive) && (
@@ -278,7 +290,7 @@ export function Sidebar() {
                         {pins.map((pin) => (
                             <SidebarNavItem
                                 key={`${pin.kind}-${pin.id}`}
-                                to={pin.href}
+                                to={pin.href.startsWith("/w/") ? pin.href : `/w/${ws}${pin.href}`}
                                 label={pinLabel(pin)}
                                 icon={
                                     pin.kind === "project"
@@ -302,7 +314,7 @@ export function Sidebar() {
 
                 <SidebarSection
                     title={t("sidebar.projects")}
-                    to="/projects"
+                    to={`/w/${ws}/projects`}
                     collapsed={collapsed}
                 >
                     {projects.isLoading && !collapsed && (

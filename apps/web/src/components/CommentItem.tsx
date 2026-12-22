@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { FiEdit2, FiTrash2 } from "react-icons/fi";
 import { useDeleteComment, useUpdateComment } from "../hooks/useComments";
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
+import { PERM } from "../util/permissions";
 import { useTranslate } from "../hooks/useTranslate";
 import type { Comment } from "../types/comment";
 import { useDateFormat } from "../hooks/useDateFormat";
@@ -17,6 +19,7 @@ type CommentItemProps = {
 
 export function CommentItem({ taskId, comment }: CommentItemProps) {
     const t = useTranslate();
+    const canComment = useCurrentWorkspace().can(PERM.commentCreate);
     const update = useUpdateComment(taskId);
     const remove = useDeleteComment(taskId);
     const [isEditing, setIsEditing] = useState(false);
@@ -79,7 +82,7 @@ export function CommentItem({ taskId, comment }: CommentItemProps) {
                             ({t("task.detail.commentEdited")})
                         </span>
                     )}
-                    {comment.isOwn && !isEditing && (
+                    {comment.isOwn && canComment && !isEditing && (
                         <div className="ml-auto flex items-center gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
                             <button
                                 type="button"

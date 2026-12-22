@@ -31,45 +31,50 @@ import type {
     Resource,
     ResourceEventScope,
 } from "../types/resource";
+import { useWorkspaceId } from "./useWorkspaceId";
 
 // Everything resource-related lives under one key, so any change refreshes
 // the tree, the trash, task links and the activity logs together.
-const resourcesKey = ["resources"] as const;
+const resourcesKey = (ws: string) => ["w", ws, "resources"] as const;
 const EVENT_PAGE = 30;
 
 export function useResources() {
+    const ws = useWorkspaceId();
     return useQuery({
-        queryKey: [...resourcesKey, "list"],
-        queryFn: listResources,
+        queryKey: [...resourcesKey(ws), "list"],
+        queryFn: () => listResources(ws),
     });
 }
 
 // One resource, trashed ones included; for items not in the live tree.
 export function useResource(id: string, enabled: boolean) {
+    const ws = useWorkspaceId();
     return useQuery({
-        queryKey: [...resourcesKey, "item", id],
-        queryFn: () => getResource(id),
+        queryKey: [...resourcesKey(ws), "item", id],
+        queryFn: () => getResource(ws, id),
         enabled: enabled && id !== "",
         retry: false,
     });
 }
 
 export function useTrash() {
+    const ws = useWorkspaceId();
     return useQuery({
-        queryKey: [...resourcesKey, "trash"],
-        queryFn: listTrash,
+        queryKey: [...resourcesKey(ws), "trash"],
+        queryFn: () => listTrash(ws),
     });
 }
 
 export function useResourceText(resource: Resource | undefined) {
+    const ws = useWorkspaceId();
     return useQuery({
         queryKey: [
-            ...resourcesKey,
+            ...resourcesKey(ws),
             "text",
             resource?.id ?? "",
             resource?.revision ?? 0,
         ],
-        queryFn: () => readResourceText(resource!),
+        queryFn: () => readResourceText(ws, resource!),
         enabled: resource !== undefined,
         // The editor owns the text once loaded; refetching would clobber it.
         staleTime: Infinity,
@@ -78,11 +83,12 @@ export function useResourceText(resource: Resource | undefined) {
 }
 
 export function useResourceEvents(scope: ResourceEventScope) {
+    const ws = useWorkspaceId();
     const id = scope.kind === "workspace" ? "" : scope.id;
     return useInfiniteQuery({
-        queryKey: [...resourcesKey, "events", scope.kind, id],
+        queryKey: [...resourcesKey(ws), "events", scope.kind, id],
         queryFn: ({ pageParam }) =>
-            listResourceEvents(scope, pageParam, EVENT_PAGE),
+            listResourceEvents(ws, scope, pageParam, EVENT_PAGE),
         initialPageParam: null as string | null,
         getNextPageParam: (lastPage) =>
             lastPage.length < EVENT_PAGE ? undefined : lastPage.at(-1)!.id,
@@ -90,26 +96,29 @@ export function useResourceEvents(scope: ResourceEventScope) {
 }
 
 export function useResourceTasks(id: string) {
+    const ws = useWorkspaceId();
     return useQuery({
-        queryKey: [...resourcesKey, "tasks", id],
-        queryFn: () => listResourceTasks(id),
+        queryKey: [...resourcesKey(ws), "tasks", id],
+        queryFn: () => listResourceTasks(ws, id),
         enabled: id !== "",
     });
 }
 
 export function useTaskResources(taskId: string) {
+    const ws = useWorkspaceId();
     return useQuery({
-        queryKey: [...resourcesKey, "task", taskId],
-        queryFn: () => listTaskResources(taskId),
+        queryKey: [...resourcesKey(ws), "task", taskId],
+        queryFn: () => listTaskResources(ws, taskId),
         enabled: taskId !== "",
     });
 }
 
 function useInvalidateResources() {
+    const ws = useWorkspaceId();
     const queryClient = useQueryClient();
     return () =>
         queryClient.invalidateQueries({
-            queryKey: resourcesKey,
+            queryKey: resourcesKey(ws),
             // The open editor's text query is keyed by revision; a new
             // revision is a new key, so the old one need not refetch.
             predicate: (query) => query.queryKey[1] !== "text",
@@ -126,14 +135,16 @@ function useResourceMutation<TVariables, TResult>(
 type CreateVariables = { parentId: string | null; name: string };
 
 export function useCreateFolder() {
+    const ws = useWorkspaceId();
     return useResourceMutation(({ parentId, name }: CreateVariables) =>
-        createFolder(parentId, name),
+        createFolder(ws, parentId, name),
     );
 }
 
 export function useCreateFile() {
+    const ws = useWorkspaceId();
     return useResourceMutation(({ parentId, name }: CreateVariables) =>
-        createFile(parentId, name),
+        createFile(ws, parentId, name),
     );
 }
 
@@ -144,14 +155,16 @@ type UploadVariables = {
 };
 
 export function useUploadFile() {
+    const ws = useWorkspaceId();
     return useResourceMutation(({ parentId, file, onConflict }: UploadVariables) =>
-        uploadFile(parentId, file, onConflict),
+        uploadFile(ws, parentId, file, onConflict),
     );
 }
 
 export function useRenameResource() {
+    const ws = useWorkspaceId();
     return useResourceMutation(({ id, name }: { id: string; name: string }) =>
-        renameResource(id, name),
+        renameResource(ws, id, name),
     );
 }
 
@@ -162,31 +175,37 @@ type TransferVariables = {
 };
 
 export function useMoveResource() {
+    const ws = useWorkspaceId();
     return useResourceMutation(({ id, parentId, onConflict }: TransferVariables) =>
-        moveResource(id, parentId, onConflict),
+        moveResource(ws, id, parentId, onConflict),
     );
 }
 
 export function useCopyResource() {
+    const ws = useWorkspaceId();
     return useResourceMutation(({ id, parentId, onConflict }: TransferVariables) =>
-        copyResource(id, parentId, onConflict),
+        copyResource(ws, id, parentId, onConflict),
     );
 }
 
 export function useTrashResource() {
-    return useResourceMutation((id: string) => trashResource(id));
+    const ws = useWorkspaceId();
+    return useResourceMutation((id: string) => trashResource(ws, id));
 }
 
 export function useRestoreResource() {
-    return useResourceMutation((id: string) => restoreResource(id));
+    const ws = useWorkspaceId();
+    return useResourceMutation((id: string) => restoreResource(ws, id));
 }
 
 export function usePurgeResource() {
-    return useResourceMutation((id: string) => purgeResource(id));
+    const ws = useWorkspaceId();
+    return useResourceMutation((id: string) => purgeResource(ws, id));
 }
 
 export function useEmptyTrash() {
-    return useResourceMutation(() => emptyTrash());
+    const ws = useWorkspaceId();
+    return useResourceMutation(() => emptyTrash(ws));
 }
 
 type SaveVariables = { id: string; revision: number; text: string };
@@ -194,17 +213,18 @@ type SaveVariables = { id: string; revision: number; text: string };
 // Saving does not refetch the tree right away: the editor updates its
 // revision from the response, and the list refreshes in the background.
 export function useSaveResourceText() {
+    const ws = useWorkspaceId();
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: ({ id, revision, text }: SaveVariables) =>
-            saveResourceText(id, revision, text),
+            saveResourceText(ws, id, revision, text),
         onSuccess: (saved) => {
             queryClient.setQueryData<Resource[]>(
-                [...resourcesKey, "list"],
+                [...resourcesKey(ws), "list"],
                 (list) => list?.map((r) => (r.id === saved.id ? saved : r)),
             );
             void queryClient.invalidateQueries({
-                queryKey: [...resourcesKey, "events"],
+                queryKey: [...resourcesKey(ws), "events"],
             });
         },
     });
@@ -213,13 +233,15 @@ export function useSaveResourceText() {
 type LinkVariables = { taskId: string; resourceId: string };
 
 export function useLinkResource() {
+    const ws = useWorkspaceId();
     return useResourceMutation(({ taskId, resourceId }: LinkVariables) =>
-        linkResource(taskId, resourceId),
+        linkResource(ws, taskId, resourceId),
     );
 }
 
 export function useUnlinkResource() {
+    const ws = useWorkspaceId();
     return useResourceMutation(({ taskId, resourceId }: LinkVariables) =>
-        unlinkResource(taskId, resourceId),
+        unlinkResource(ws, taskId, resourceId),
     );
 }

@@ -17,8 +17,10 @@ import { CreatePlanForm } from "../components/CreatePlanForm";
 import { ResourceActivity } from "../components/ResourceActivity";
 import { LabelsManager } from "../components/LabelsManager";
 import { Tabs } from "../components/Tabs";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 export default function ProjectDetailPage() {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const navigate = useNavigate();
     const { projectId = "" } = useParams();
@@ -32,8 +34,8 @@ export default function ProjectDetailPage() {
         return <NotFoundPage />;
 
     const breadcrumb: BreadcrumbItem[] = [
-        { label: t("sidebar.projects"), to: "/projects" },
-        { label: project.data?.name ?? "", to: `/projects/${projectId}` },
+        { label: t("sidebar.projects"), to: `/w/${ws}/projects` },
+        { label: project.data?.name ?? "", to: `/w/${ws}/projects/${projectId}` },
     ].filter((item) => item.label);
 
     return (
@@ -53,7 +55,7 @@ export default function ProjectDetailPage() {
                             project={project.data}
                             planCount={plans.data?.length}
                             onDeleted={() =>
-                                void navigate("/home", { replace: true })
+                                void navigate(`/w/${ws}/home`, { replace: true })
                             }
                         />
                         <div className="mb-6 border-b border-line">

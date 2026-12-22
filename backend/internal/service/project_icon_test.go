@@ -61,7 +61,7 @@ func TestProjectIcon(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
 			env := newTaskEnv(t)
-			created, err := env.projects.Create(ctx, env.session.WorkspaceID, CreateProjectInput{Name: "Alpha", Icon: tt.create})
+			created, err := env.projects.Create(ctx, env.session, CreateProjectInput{Name: "Alpha", Icon: tt.create})
 			if err != nil {
 				t.Fatalf("Create() error = %v", err)
 			}
@@ -69,7 +69,7 @@ func TestProjectIcon(t *testing.T) {
 				t.Errorf("Create().Icon = %q, want %q", created.Icon, tt.create)
 			}
 			if tt.update != nil {
-				got, err := env.projects.Update(ctx, env.session.WorkspaceID, created.ID, UpdateProjectInput{Icon: tt.update})
+				got, err := env.projects.Update(ctx, env.session, created.ID, UpdateProjectInput{Icon: tt.update})
 				if err != nil {
 					t.Fatalf("Update() error = %v", err)
 				}
@@ -78,14 +78,14 @@ func TestProjectIcon(t *testing.T) {
 				}
 			}
 
-			stored, err := env.projects.Get(ctx, env.session.WorkspaceID, created.ID)
+			stored, err := env.projects.Get(ctx, env.session, created.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if stored.Icon != tt.wantIcon {
 				t.Errorf("Get().Icon = %q, want %q", stored.Icon, tt.wantIcon)
 			}
-			list, err := env.projects.List(ctx, env.session.WorkspaceID)
+			list, err := env.projects.List(ctx, env.session)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -105,11 +105,11 @@ func TestProjectIcon(t *testing.T) {
 func TestProjectIconInvalid(t *testing.T) {
 	ctx := context.Background()
 	env := newTaskEnv(t)
-	if _, err := env.projects.Create(ctx, env.session.WorkspaceID, CreateProjectInput{Name: "Alpha", Icon: "abc"}); !errors.Is(err, ErrInvalidInput) {
+	if _, err := env.projects.Create(ctx, env.session, CreateProjectInput{Name: "Alpha", Icon: "abc"}); !errors.Is(err, ErrInvalidInput) {
 		t.Errorf("Create() error = %v, want ErrInvalidInput", err)
 	}
 	p := env.project(t, "Beta")
-	if _, err := env.projects.Update(ctx, env.session.WorkspaceID, p.ID, UpdateProjectInput{Icon: strPtr("abc")}); !errors.Is(err, ErrInvalidInput) {
+	if _, err := env.projects.Update(ctx, env.session, p.ID, UpdateProjectInput{Icon: strPtr("abc")}); !errors.Is(err, ErrInvalidInput) {
 		t.Errorf("Update() error = %v, want ErrInvalidInput", err)
 	}
 }

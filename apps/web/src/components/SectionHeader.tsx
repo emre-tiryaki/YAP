@@ -6,7 +6,8 @@ import { Button } from "./Button";
 
 type SectionHeaderProps = {
     title: string;
-    onCreate: () => void;
+    // Without it the create button is left out.
+    onCreate?: () => void;
     // Makes the title a link, e.g. to the section's own page.
     href?: string;
     // Shown next to the create button, e.g. a view switch.
@@ -36,9 +37,11 @@ export function SectionHeader({ title, onCreate, href, extra }: SectionHeaderPro
             </h2>
             <div className="flex items-center gap-2">
                 {extra}
-                <Button variant="primary" size="lg" type="button" onClick={onCreate}>
-                    + {t("common.new")}
-                </Button>
+                {onCreate && (
+                    <Button variant="primary" size="lg" type="button" onClick={onCreate}>
+                        + {t("common.new")}
+                    </Button>
+                )}
             </div>
         </div>
     );

@@ -8,20 +8,21 @@ import { AiAttachmentChip } from "./AiAttachmentChip";
 import { Button } from "./Button";
 import { Tooltip } from "./Tooltip";
 import { MarkdownView } from "./MarkdownView";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
-function attachmentHref(a: AiAttachment): string | null {
+function attachmentHref(ws: string, a: AiAttachment): string | null {
     switch (a.kind) {
         case "task":
             return a.projectId && a.planId
-                ? `/projects/${a.projectId}/plans/${a.planId}/tasks/${a.targetId}`
+                ? `/w/${ws}/projects/${a.projectId}/plans/${a.planId}/tasks/${a.targetId}`
                 : null;
         case "plan":
-            return a.projectId ? `/projects/${a.projectId}/plans/${a.targetId}` : null;
+            return a.projectId ? `/w/${ws}/projects/${a.projectId}/plans/${a.targetId}` : null;
         case "project":
-            return `/projects/${a.targetId}`;
+            return `/w/${ws}/projects/${a.targetId}`;
         case "resource":
         case "repo_file":
-            return `/resources/${a.targetId}`;
+            return `/w/${ws}/resources/${a.targetId}`;
     }
 }
 
@@ -34,6 +35,7 @@ type AiMessageProps = {
 };
 
 export function AiMessage({ message, liveContent, onRegenerate }: AiMessageProps) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
 
     if (message.role === "user") {
@@ -46,7 +48,7 @@ export function AiMessage({ message, liveContent, onRegenerate }: AiMessageProps
                                 key={a.id}
                                 kind={a.kind}
                                 label={a.label}
-                                href={attachmentHref(a)}
+                                href={attachmentHref(ws, a)}
                                 missing={a.missing}
                                 status={a.lastStatus}
                             />

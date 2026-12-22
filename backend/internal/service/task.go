@@ -20,15 +20,15 @@ const upcomingTaskLimit = 50
 // to relate tasks.
 type TaskActivityRepository interface {
 	InsertEvent(ctx context.Context, q database.DBTX, e model.TaskEvent, now string) error
-	ListEvents(ctx context.Context, q database.DBTX, workspaceID, taskID string) ([]model.TaskEvent, error)
+	ListEvents(ctx context.Context, q database.DBTX, workspaceID, taskID string, v model.Viewer) ([]model.TaskEvent, error)
 	StatusTitle(ctx context.Context, q database.DBTX, workspaceID, statusID string) (string, error)
 	LabelNames(ctx context.Context, q database.DBTX, workspaceID string, ids []string) (map[string]string, error)
-	TaskSummary(ctx context.Context, q database.DBTX, workspaceID, taskID string) (projectID, title string, err error)
+	TaskSummary(ctx context.Context, q database.DBTX, workspaceID, taskID string, v model.Viewer) (projectID, title string, err error)
 	RelationBetween(ctx context.Context, q database.DBTX, workspaceID, a, b string) (bool, error)
 	InsertRelation(ctx context.Context, q database.DBTX, workspaceID, projectID, taskID, relatedID string, kind model.RelationKind, now string) error
 	RemoveRelation(ctx context.Context, q database.DBTX, workspaceID, a, b, now string) (bool, error)
 	RelationKindBetween(ctx context.Context, q database.DBTX, workspaceID, a, b string) (kind model.RelationKind, holder string, err error)
-	ListRelations(ctx context.Context, q database.DBTX, workspaceID, taskID string) ([]model.TaskRelation, error)
+	ListRelations(ctx context.Context, q database.DBTX, workspaceID, taskID string, v model.Viewer) ([]model.TaskRelation, error)
 }
 
 type TaskRepository interface {
@@ -36,16 +36,16 @@ type TaskRepository interface {
 	LastPosition(ctx context.Context, q database.DBTX, workspaceID, planID, statusID string) (string, error)
 	Insert(ctx context.Context, q database.DBTX, t model.Task, now string) error
 	InsertAssignee(ctx context.Context, q database.DBTX, workspaceID, taskID, membershipID, now string) error
-	ListUpcoming(ctx context.Context, q database.DBTX, workspaceID, membershipID string, limit int) ([]model.Task, error)
-	ListByPlan(ctx context.Context, q database.DBTX, workspaceID, planID string) ([]model.Task, error)
-	Placement(ctx context.Context, q database.DBTX, workspaceID, taskID string) (planID, statusID string, err error)
+	ListUpcoming(ctx context.Context, q database.DBTX, workspaceID, membershipID string, limit int, v model.Viewer) ([]model.Task, error)
+	ListByPlan(ctx context.Context, q database.DBTX, workspaceID, planID string, v model.Viewer) ([]model.Task, error)
+	Placement(ctx context.Context, q database.DBTX, workspaceID, taskID string, v model.Viewer) (planID, statusID string, err error)
 	StatusCategory(ctx context.Context, q database.DBTX, workspaceID, planID, statusID string) (model.StatusCategory, error)
 	PositionsInStatus(ctx context.Context, q database.DBTX, workspaceID, planID, statusID, excludeTaskID string) ([]string, error)
 	UpdatePlacement(ctx context.Context, q database.DBTX, workspaceID, taskID, statusID, pos, now string) error
 	SoftDeleteTree(ctx context.Context, q database.DBTX, workspaceID, taskID, now string) error
-	Get(ctx context.Context, q database.DBTX, workspaceID, taskID string) (model.Task, error)
+	Get(ctx context.Context, q database.DBTX, workspaceID, taskID string, v model.Viewer) (model.Task, error)
 	Update(ctx context.Context, q database.DBTX, workspaceID, taskID, title, description string, dueDate, startDate *time.Time, priority model.TaskPriority, now string) error
-	ListSubtasks(ctx context.Context, q database.DBTX, workspaceID, parentID string) ([]model.Task, error)
+	ListSubtasks(ctx context.Context, q database.DBTX, workspaceID, parentID string, v model.Viewer) ([]model.Task, error)
 	SetCompletedAt(ctx context.Context, q database.DBTX, workspaceID, taskID string, completedAt *time.Time, now string) error
 	ReserveNumber(ctx context.Context, q database.DBTX, workspaceID, projectID, now string) (int, error)
 	LabelIDsByTask(ctx context.Context, q database.DBTX, workspaceID string, taskIDs []string) (map[string][]string, error)
@@ -84,7 +84,7 @@ func NewTaskService(db *sql.DB, projects ProjectRepository, tasks TaskRepository
 }
 
 func (s *TaskService) Upcoming(ctx context.Context, session model.Session) ([]model.Task, error) {
-	tasks, err := s.tasks.ListUpcoming(ctx, s.db, session.WorkspaceID, session.MembershipID, upcomingTaskLimit)
+	tasks, err := s.tasks.ListUpcoming(ctx, s.db, session.WorkspaceID, session.MembershipID, upcomingTaskLimit, session.Viewer())
 	if err != nil {
 		return nil, err
 	}
@@ -108,6 +108,9 @@ func (s *TaskService) attachLabels(ctx context.Context, q database.DBTX, workspa
 }
 
 func (s *TaskService) Create(ctx context.Context, session model.Session, projectID string, in CreateTaskInput) (model.Task, error) {
+	if err := require(session, model.PermTaskCreate); err != nil {
+		return model.Task{}, err
+	}
 	title := strings.TrimSpace(in.Title)
 	if title == "" {
 		return model.Task{}, fmt.Errorf("%w: title is required", ErrInvalidInput)
@@ -138,7 +141,7 @@ func (s *TaskService) Create(ctx context.Context, session model.Session, project
 	}
 
 	err := database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
-		projectName, err := s.projects.Name(ctx, tx, session.WorkspaceID, projectID)
+		projectName, err := s.projects.Name(ctx, tx, session.WorkspaceID, projectID, session.Viewer())
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return fmt.Errorf("%w: project", ErrNotFound)
@@ -146,7 +149,7 @@ func (s *TaskService) Create(ctx context.Context, session model.Session, project
 			return err
 		}
 
-		planID, err := s.resolvePlanID(ctx, tx, session.WorkspaceID, projectID, strings.TrimSpace(in.PlanID))
+		planID, err := s.resolvePlanID(ctx, tx, session, projectID, strings.TrimSpace(in.PlanID))
 		if err != nil {
 			return err
 		}
@@ -225,13 +228,13 @@ func sameTime(a, b *time.Time) bool {
 	return a.Equal(*b)
 }
 
-func (s *TaskService) resolvePlanID(ctx context.Context, q database.DBTX, workspaceID, projectID, planID string) (string, error) {
+func (s *TaskService) resolvePlanID(ctx context.Context, q database.DBTX, session model.Session, projectID, planID string) (string, error) {
 	var id string
 	var err error
 	if planID == "" {
-		id, err = s.projects.DefaultPlanID(ctx, q, workspaceID, projectID)
+		id, err = s.projects.DefaultPlanID(ctx, q, session.WorkspaceID, projectID, session.Viewer())
 	} else {
-		id, err = s.projects.PlanID(ctx, q, workspaceID, projectID, planID)
+		id, err = s.projects.PlanID(ctx, q, session.WorkspaceID, projectID, planID, session.Viewer())
 	}
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -263,10 +266,10 @@ func (s *TaskService) resolveStatus(ctx context.Context, q database.DBTX, worksp
 }
 
 func (s *TaskService) ListByPlan(ctx context.Context, session model.Session, projectID, planID string) ([]model.Task, error) {
-	if _, err := s.resolvePlanID(ctx, s.db, session.WorkspaceID, projectID, planID); err != nil {
+	if _, err := s.resolvePlanID(ctx, s.db, session, projectID, planID); err != nil {
 		return nil, err
 	}
-	tasks, err := s.tasks.ListByPlan(ctx, s.db, session.WorkspaceID, planID)
+	tasks, err := s.tasks.ListByPlan(ctx, s.db, session.WorkspaceID, planID, session.Viewer())
 	if err != nil {
 		return nil, err
 	}
@@ -276,12 +279,15 @@ func (s *TaskService) ListByPlan(ctx context.Context, session model.Session, pro
 // Move places a task at in.Index inside in.StatusID of its own plan. Only the
 // moved row is written; its position is the midpoint of its new neighbours.
 func (s *TaskService) Move(ctx context.Context, session model.Session, taskID string, in MoveTaskInput) error {
+	if err := require(session, model.PermTaskEdit); err != nil {
+		return err
+	}
 	statusID := strings.TrimSpace(in.StatusID)
 	if statusID == "" {
 		return fmt.Errorf("%w: status_id is required", ErrInvalidInput)
 	}
 	return database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
-		planID, oldStatusID, err := s.tasks.Placement(ctx, tx, session.WorkspaceID, taskID)
+		planID, oldStatusID, err := s.tasks.Placement(ctx, tx, session.WorkspaceID, taskID, session.Viewer())
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return fmt.Errorf("%w: task", ErrNotFound)
@@ -330,8 +336,11 @@ func (s *TaskService) Move(ctx context.Context, session model.Session, taskID st
 // Delete soft-deletes a task together with its subtasks and closes their
 // assignments, so every affected row carries its own deletion record.
 func (s *TaskService) Delete(ctx context.Context, session model.Session, taskID string) error {
+	if err := require(session, model.PermTaskDelete); err != nil {
+		return err
+	}
 	return database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
-		if _, _, err := s.tasks.Placement(ctx, tx, session.WorkspaceID, taskID); err != nil {
+		if _, _, err := s.tasks.Placement(ctx, tx, session.WorkspaceID, taskID, session.Viewer()); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return fmt.Errorf("%w: task", ErrNotFound)
 			}
@@ -359,6 +368,9 @@ type UpdateTaskInput struct {
 // Update changes the title, description, due date and/or priority of a task. Its
 // placement (plan, status, position) is left alone; use Move for that.
 func (s *TaskService) Update(ctx context.Context, session model.Session, taskID string, in UpdateTaskInput) (model.Task, error) {
+	if err := require(session, model.PermTaskEdit); err != nil {
+		return model.Task{}, err
+	}
 	if in.Title == nil && in.Description == nil && !in.DueDateSet && !in.StartDateSet && in.Priority == nil && in.LabelIDs == nil {
 		return model.Task{}, fmt.Errorf("%w: nothing to update", ErrInvalidInput)
 	}
@@ -372,7 +384,7 @@ func (s *TaskService) Update(ctx context.Context, session model.Session, taskID 
 	var task model.Task
 	err := database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
 		var err error
-		task, err = s.tasks.Get(ctx, tx, session.WorkspaceID, taskID)
+		task, err = s.tasks.Get(ctx, tx, session.WorkspaceID, taskID, session.Viewer())
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return fmt.Errorf("%w: task", ErrNotFound)
@@ -493,6 +505,9 @@ func (s *TaskService) Update(ctx context.Context, session model.Session, taskID 
 // plan, in the plan's first todo status. Subtasks are one level deep: a
 // subtask cannot have subtasks of its own, which also rules out cycles.
 func (s *TaskService) CreateSubtask(ctx context.Context, session model.Session, parentID, title string) (model.Task, error) {
+	if err := require(session, model.PermTaskCreate); err != nil {
+		return model.Task{}, err
+	}
 	title = strings.TrimSpace(title)
 	if title == "" {
 		return model.Task{}, fmt.Errorf("%w: title is required", ErrInvalidInput)
@@ -506,7 +521,7 @@ func (s *TaskService) CreateSubtask(ctx context.Context, session model.Session, 
 		Title:       title,
 	}
 	err := database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
-		parent, err := s.getTask(ctx, tx, session.WorkspaceID, parentID)
+		parent, err := s.getTask(ctx, tx, session, parentID)
 		if err != nil {
 			return err
 		}
@@ -550,10 +565,10 @@ func (s *TaskService) CreateSubtask(ctx context.Context, session model.Session, 
 
 // Subtasks lists the direct subtasks of a task, oldest first.
 func (s *TaskService) Subtasks(ctx context.Context, session model.Session, parentID string) ([]model.Task, error) {
-	if _, err := s.getTask(ctx, s.db, session.WorkspaceID, parentID); err != nil {
+	if _, err := s.getTask(ctx, s.db, session, parentID); err != nil {
 		return nil, err
 	}
-	return s.tasks.ListSubtasks(ctx, s.db, session.WorkspaceID, parentID)
+	return s.tasks.ListSubtasks(ctx, s.db, session.WorkspaceID, parentID, session.Viewer())
 }
 
 // SetDone marks a task finished, or reopens it. Finishing is independent of
@@ -561,10 +576,13 @@ func (s *TaskService) Subtasks(ctx context.Context, session model.Session, paren
 // a done-category status does not finish it. A task already in the wanted
 // state is left untouched.
 func (s *TaskService) SetDone(ctx context.Context, session model.Session, taskID string, done bool) (model.Task, error) {
+	if err := require(session, model.PermTaskEdit); err != nil {
+		return model.Task{}, err
+	}
 	var task model.Task
 	err := database.WithTx(ctx, s.db, func(tx *sql.Tx) error {
 		var err error
-		task, err = s.getTask(ctx, tx, session.WorkspaceID, taskID)
+		task, err = s.getTask(ctx, tx, session, taskID)
 		if err != nil {
 			return err
 		}
@@ -598,8 +616,8 @@ func (s *TaskService) SetDone(ctx context.Context, session model.Session, taskID
 	return task, nil
 }
 
-func (s *TaskService) getTask(ctx context.Context, q database.DBTX, workspaceID, taskID string) (model.Task, error) {
-	task, err := s.tasks.Get(ctx, q, workspaceID, taskID)
+func (s *TaskService) getTask(ctx context.Context, q database.DBTX, session model.Session, taskID string) (model.Task, error) {
+	task, err := s.tasks.Get(ctx, q, session.WorkspaceID, taskID, session.Viewer())
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return model.Task{}, fmt.Errorf("%w: task", ErrNotFound)

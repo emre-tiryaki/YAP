@@ -1,3 +1,5 @@
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
+import { PERM } from "../util/permissions";
 import { useState } from "react";
 import {
     closestCenter,
@@ -375,7 +377,8 @@ export function TaskBoardDnd({
             return task ? [task] : [];
         }),
     }));
-    const canAddStatus = display.groupBy === "status";
+    const canManagePlan = useCurrentWorkspace().can(PERM.planManage);
+    const canAddStatus = display.groupBy === "status" && canManagePlan;
     const visible = new Set(display.properties);
 
     return (

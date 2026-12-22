@@ -46,15 +46,15 @@ func newAccountEnv(t *testing.T) accountEnv {
 // and changed settings and names.
 func (e accountEnv) seed(t *testing.T) {
 	t.Helper()
-	project, err := e.projects.Create(e.ctx, e.session.WorkspaceID, CreateProjectInput{Name: "Kept"})
+	project, err := e.projects.Create(e.ctx, e.session, CreateProjectInput{Name: "Kept"})
 	if err != nil {
 		t.Fatalf("Create project error = %v", err)
 	}
-	gone, err := e.projects.Create(e.ctx, e.session.WorkspaceID, CreateProjectInput{Name: "Gone"})
+	gone, err := e.projects.Create(e.ctx, e.session, CreateProjectInput{Name: "Gone"})
 	if err != nil {
 		t.Fatalf("Create project error = %v", err)
 	}
-	if err := e.projects.Delete(e.ctx, e.session.WorkspaceID, gone.ID); err != nil {
+	if err := e.projects.Delete(e.ctx, e.session, gone.ID); err != nil {
 		t.Fatalf("Delete project error = %v", err)
 	}
 	task, err := e.tasks.Create(e.ctx, e.session, project.ID, CreateTaskInput{Title: "T"})
@@ -257,7 +257,7 @@ func TestReset(t *testing.T) {
 	})
 
 	t.Run("lists are empty", func(t *testing.T) {
-		projects, err := e.projects.List(e.ctx, e.session.WorkspaceID)
+		projects, err := e.projects.List(e.ctx, e.session)
 		if err != nil || len(projects) != 0 {
 			t.Errorf("projects = %d (err %v), want 0", len(projects), err)
 		}
@@ -290,7 +290,7 @@ func TestReset(t *testing.T) {
 	})
 
 	t.Run("the workspace can be used again", func(t *testing.T) {
-		if _, err := e.projects.Create(e.ctx, e.session.WorkspaceID, CreateProjectInput{Name: "Kept"}); err != nil {
+		if _, err := e.projects.Create(e.ctx, e.session, CreateProjectInput{Name: "Kept"}); err != nil {
 			t.Errorf("Create project error = %v", err)
 		}
 		f := e.upload(t, "", "spec.md", "again")

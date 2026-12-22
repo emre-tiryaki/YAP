@@ -7,6 +7,7 @@ import { taskKey } from "../util/taskKey";
 import { allTaskProperties } from "../util/taskView";
 import { CardMenu } from "./CardMenu";
 import { TaskProperties } from "./TaskProperties";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 type KanbanCardProps = {
     task: PlanTask;
@@ -30,6 +31,7 @@ export function KanbanCard({
     visible = allTaskProperties,
     ...location
 }: KanbanCardProps) {
+    const ws = useWorkspaceId();
     const params = useParams();
     const projectId = location.projectId ?? params.projectId ?? "";
     const planId = location.planId ?? params.planId ?? "";
@@ -65,13 +67,13 @@ export function KanbanCard({
             </div>
             {onAction && (
                 <div className="absolute top-2 right-2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
-                    <CardMenu
+                    <CardMenu kind="task"
                         onSelect={onAction}
                         pin={{
                             kind: "task",
                             id: task.id,
                             label: task.title,
-                            href: `/projects/${projectId}/plans/${planId}`,
+                            href: `/w/${ws}/projects/${projectId}/plans/${planId}`,
                             projectId,
                         }}
                     />

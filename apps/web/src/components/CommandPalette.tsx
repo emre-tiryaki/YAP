@@ -43,6 +43,8 @@ import { openSettings } from "../hooks/useSettingsDialog";
 import { openShortcutsDialog } from "../hooks/useShortcutsDialog";
 import { usePlanTasks, useSetTaskDone, useUpdateTask } from "../hooks/useTasks";
 import { pushInfoToast } from "../hooks/useToasts";
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
+import { PERM } from "../util/permissions";
 import { useTranslate, type TranslationKey } from "../hooks/useTranslate";
 import { labelDotClass } from "../util/labelColors";
 import { priorities } from "../util/priority";
@@ -54,6 +56,7 @@ import { CreateTaskForm } from "./CreateTaskForm";
 import { Kbd } from "./Kbd";
 import { Modal } from "./Modal";
 import { TaskDialogs } from "./TaskDialogs";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 type PaletteItem = {
     id: string;
@@ -74,10 +77,11 @@ type Creating = "task" | "project" | "plan" | null;
 // Cmd/Ctrl+K: commands, navigation and workspace search in one list. Mounted
 // once in the app shell.
 export function CommandPalette() {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const { isOpen, page, context } = useCommandPalette();
     const projects = useProjects();
-    const projectMatch = useMatch("/projects/:projectId/*");
+    const projectMatch = useMatch(`/w/${ws}/projects/:projectId/*`);
     const [creating, setCreating] = useState<Creating>(null);
     const [isDeleting, setIsDeleting] = useState(false);
     const tasks = usePlanTasks(context?.projectId ?? "", context?.planId ?? "");
@@ -148,6 +152,8 @@ type PaletteDialogProps = {
 };
 
 function PaletteDialog({ page, context, projectId, onCreate, onDelete }: PaletteDialogProps) {
+    const ws = useWorkspaceId();
+    const { can, isTeam } = useCurrentWorkspace();
     const t = useTranslate();
     const navigate = useNavigate();
     const listId = useId();
@@ -303,33 +309,37 @@ function PaletteDialog({ page, context, projectId, onCreate, onDelete }: Palette
                           },
                       ]
                     : []),
-                {
-                    id: "ctx:delete",
-                    group: group("palette.group.context"),
-                    label: t("palette.deleteTask"),
-                    icon: <FiTrash2 aria-hidden />,
-                    run: onDelete,
-                },
+                ...(can(PERM.taskDelete)
+                    ? [
+                          {
+                              id: "ctx:delete",
+                              group: group("palette.group.context"),
+                              label: t("palette.deleteTask"),
+                              icon: <FiTrash2 aria-hidden />,
+                              run: onDelete,
+                          },
+                      ]
+                    : []),
             );
         }
-        items.push(
-            {
+        if (can(PERM.taskCreate))
+            items.push({
                 id: "create:task",
                 group: group("palette.group.create"),
                 label: t("palette.newTask"),
                 icon: <FiPlus aria-hidden />,
                 shortcut: ["N"],
                 run: () => onCreate("task"),
-            },
-            {
+            });
+        if (can(PERM.projectManage))
+            items.push({
                 id: "create:project",
                 group: group("palette.group.create"),
                 label: t("palette.newProject"),
                 icon: <FiPlus aria-hidden />,
                 run: () => onCreate("project"),
-            },
-        );
-        if (projectId)
+            });
+        if (projectId && can(PERM.planManage))
             items.push({
                 id: "create:plan",
                 group: group("palette.group.create"),
@@ -339,11 +349,15 @@ function PaletteDialog({ page, context, projectId, onCreate, onDelete }: Palette
             });
         const nav = group("palette.group.navigate");
         items.push(
-            { id: "nav:home", group: nav, label: t("sidebar.home"), icon: <FiHome aria-hidden />, shortcut: ["G", "H"], run: () => go("/home") },
-            { id: "nav:tasks", group: nav, label: t("workspace.tasks.title"), icon: <FiCalendar aria-hidden />, shortcut: ["G", "T"], run: () => go("/tasks") },
-            { id: "nav:projects", group: nav, label: t("sidebar.projects"), icon: <FiFolder aria-hidden />, shortcut: ["G", "P"], run: () => go("/projects") },
-            { id: "nav:resources", group: nav, label: t("sidebar.resources"), icon: <FiHardDrive aria-hidden />, shortcut: ["G", "R"], run: () => go("/resources") },
-            { id: "nav:assistant", group: nav, label: t("sidebar.assistant"), icon: <FiMessageSquare aria-hidden />, run: () => go("/assistant") },
+            { id: "nav:home", group: nav, label: t("sidebar.home"), icon: <FiHome aria-hidden />, shortcut: ["G", "H"], run: () => go(`/w/${ws}/home`) },
+            { id: "nav:tasks", group: nav, label: t("workspace.tasks.title"), icon: <FiCalendar aria-hidden />, shortcut: ["G", "T"], run: () => go(`/w/${ws}/tasks`) },
+            { id: "nav:projects", group: nav, label: t("sidebar.projects"), icon: <FiFolder aria-hidden />, shortcut: ["G", "P"], run: () => go(`/w/${ws}/projects`) },
+            ...(isTeam
+                ? []
+                : [
+                      { id: "nav:resources", group: nav, label: t("sidebar.resources"), icon: <FiHardDrive aria-hidden />, shortcut: ["G", "R"], run: () => go(`/w/${ws}/resources`) },
+                      { id: "nav:assistant", group: nav, label: t("sidebar.assistant"), icon: <FiMessageSquare aria-hidden />, run: () => go(`/w/${ws}/assistant`) },
+                  ]),
             { id: "nav:settings", group: nav, label: t("palette.settings"), icon: <FiSettings aria-hidden />, shortcut: ["G", "S"], run: () => openSettings("general") },
         );
         for (const project of projects.data ?? [])
@@ -358,7 +372,7 @@ function PaletteDialog({ page, context, projectId, onCreate, onDelete }: Palette
                 ) : (
                     <FiFolder aria-hidden />
                 ),
-                run: () => go(`/projects/${project.id}`),
+                run: () => go(`/w/${ws}/projects/${project.id}`),
             });
         const prefs = group("palette.group.preferences");
         for (const { value, label, Icon } of themeItems)
@@ -396,7 +410,7 @@ function PaletteDialog({ page, context, projectId, onCreate, onDelete }: Palette
     // Workspace search results come after the commands.
     const hits =
         page === "root" && needle.length >= 2 && search.data
-            ? toSearchGroups(search.data, t)
+            ? toSearchGroups(ws, search.data, t)
             : [];
     const hitItems: PaletteItem[] = hits.flatMap((group) =>
         group.hits.map((hit) => ({

@@ -26,6 +26,7 @@ import {
     useUploadFile,
 } from "./useResources";
 import { useTranslate, type TranslationKey } from "./useTranslate";
+import { useWorkspaceId } from "./useWorkspaceId";
 
 type Prompt = {
     name: string;
@@ -88,6 +89,7 @@ function freshName(index: ResourceIndex, folderId: string | null, base: string, 
 // File operations of the resources page, with the dialogs they need. Render
 // `dialogs` once; call the returned functions from menus, shortcuts and drops.
 export function useResourceOperations(index: ResourceIndex) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const navigate = useNavigate();
     const clipboard = useResourceClipboard();
@@ -230,7 +232,7 @@ export function useResourceOperations(index: ResourceIndex) {
 
     function download(resource: Resource) {
         const a = document.createElement("a");
-        a.href = resourceContentUrl(resource, true);
+        a.href = resourceContentUrl(ws, resource, true);
         a.download = resource.name;
         document.body.append(a);
         a.click();
@@ -260,7 +262,7 @@ export function useResourceOperations(index: ResourceIndex) {
                     {
                         onSuccess: (created) => {
                             setCreating(null);
-                            if (created.kind === "file") void navigate(`/resources/${created.id}`);
+                            if (created.kind === "file") void navigate(`/w/${ws}/resources/${created.id}`);
                         },
                     },
                 );

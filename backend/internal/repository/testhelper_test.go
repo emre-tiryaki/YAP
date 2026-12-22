@@ -17,6 +17,22 @@ type workspaceSeed struct {
 	UserID       string
 	WorkspaceID  string
 	MembershipID string
+	RoleIDs      map[string]string // system key -> role id
+}
+
+// seedRoles inserts the four system roles and returns their ids by system key.
+func seedRoles(t *testing.T, db *sql.DB, workspaceID string) map[string]string {
+	t.Helper()
+	ids := map[string]string{}
+	for _, sr := range model.SeedRoles {
+		r := model.Role{ID: model.NewID(), WorkspaceID: workspaceID, Name: sr.Name, SystemKey: sr.Key,
+			Permissions: sr.Permissions, CreatedAt: baseNow, UpdatedAt: baseNow}
+		if err := NewRoleRepository().Insert(context.Background(), db, r); err != nil {
+			t.Fatal(err)
+		}
+		ids[sr.Key] = r.ID
+	}
+	return ids
 }
 
 func newTestDB(t *testing.T) *sql.DB {
@@ -57,14 +73,15 @@ func seedWorkspaceFor(t *testing.T, db *sql.DB, userID, name string) workspaceSe
 	if err := repo.InsertWorkspace(ctx, db, workspaceID, model.KindPersonal, name, baseNow); err != nil {
 		t.Fatal(err)
 	}
+	roles := seedRoles(t, db, workspaceID)
 	membershipID := model.NewID()
-	if err := repo.InsertMembership(ctx, db, membershipID, workspaceID, userID, model.RoleOwner, baseNow); err != nil {
+	if err := repo.InsertMembership(ctx, db, membershipID, workspaceID, userID, roles[model.RoleOwner], baseNow); err != nil {
 		t.Fatal(err)
 	}
-	return workspaceSeed{UserID: userID, WorkspaceID: workspaceID, MembershipID: membershipID}
+	return workspaceSeed{UserID: userID, WorkspaceID: workspaceID, MembershipID: membershipID, RoleIDs: roles}
 }
 
-func addMember(t *testing.T, db *sql.DB, workspaceID string) string {
+func addMember(t *testing.T, db *sql.DB, s workspaceSeed) string {
 	t.Helper()
 	ctx := context.Background()
 	repo := NewSessionRepository()
@@ -74,7 +91,7 @@ func addMember(t *testing.T, db *sql.DB, workspaceID string) string {
 		t.Fatal(err)
 	}
 	membershipID := model.NewID()
-	if err := repo.InsertMembership(ctx, db, membershipID, workspaceID, user.ID, "member", baseNow); err != nil {
+	if err := repo.InsertMembership(ctx, db, membershipID, s.WorkspaceID, user.ID, s.RoleIDs[model.RoleMember], baseNow); err != nil {
 		t.Fatal(err)
 	}
 	return membershipID

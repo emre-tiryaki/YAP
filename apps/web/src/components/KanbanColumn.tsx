@@ -7,6 +7,8 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { FiChevronsLeft, FiEdit2, FiPlus } from "react-icons/fi";
 import { MdDragIndicator } from "react-icons/md";
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
+import { PERM } from "../util/permissions";
 import { useTranslate } from "../hooks/useTranslate";
 import type { CardAction } from "../types/cardAction";
 import type { Status } from "../types/status";
@@ -48,6 +50,8 @@ export function KanbanColumn({
     onOpenTask,
 }: KanbanColumnProps) {
     const t = useTranslate();
+    const canCreateTask = useCurrentWorkspace().can(PERM.taskCreate);
+    const canManagePlan = useCurrentWorkspace().can(PERM.planManage);
     const { status, tasks } = group;
     const title = group.label;
     const color = group.color ?? "var(--color-fg-placeholder)";
@@ -69,7 +73,7 @@ export function KanbanColumn({
         // groups are plain drop targets.
         id: group.id,
         data: { type: status ? "status" : "group" },
-        disabled: status ? false : { draggable: true },
+        disabled: status ? !canManagePlan : { draggable: true },
     });
     const isTaskOver = isOver && active?.data.current?.type !== "status";
     const style = {
@@ -116,7 +120,7 @@ export function KanbanColumn({
             } ${isDragging ? "relative z-10 opacity-80 shadow-overlay" : ""}`}
         >
             <header className="sticky top-0 z-10 flex h-9 shrink-0 items-center gap-2 px-1">
-                {status && (
+                {status && canManagePlan && (
                 <button
                     type="button"
                     ref={setActivatorNodeRef}
@@ -154,7 +158,7 @@ export function KanbanColumn({
                             <FiChevronsLeft aria-hidden />
                         </button>
                     </Tooltip>
-                    {status && (
+                    {status && canCreateTask && (
                     <Tooltip label={t("plan.task.add")}>
                         <button
                             type="button"
@@ -166,7 +170,7 @@ export function KanbanColumn({
                         </button>
                     </Tooltip>
                     )}
-                    {status && (
+                    {status && canManagePlan && (
                     <Tooltip label={t("plan.status.edit.title")}>
                         <button
                             type="button"
@@ -215,7 +219,7 @@ export function KanbanColumn({
                     )}
                 </ul>
             </SortableContext>
-            {status && (
+            {status && canCreateTask && (
                 <QuickAddTask
                     projectId={projectId}
                     planId={planId}
@@ -251,6 +255,7 @@ function SortableCard({
     onOpen: () => void;
 }) {
     const isTemp = task.id.startsWith("temp-");
+    const canEdit = useCurrentWorkspace().can(PERM.taskEdit);
     const {
         attributes,
         listeners,
@@ -261,7 +266,7 @@ function SortableCard({
     } = useSortable({
         id: dragId,
         data: { type: "task", taskId: task.id, groupId },
-        disabled: isTemp,
+        disabled: isTemp || !canEdit,
     });
 
     return (

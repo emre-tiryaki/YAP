@@ -9,6 +9,8 @@ import { CreateTaskForm } from "../components/CreateTaskForm";
 import { useProjects } from "../hooks/useProjects";
 import { useShortcut } from "../hooks/useShortcut";
 import { useUpcomingTasks } from "../hooks/useTasks";
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
+import { PERM } from "../util/permissions";
 import { useTranslate } from "../hooks/useTranslate";
 import type { BreadcrumbItem } from "../types/breadcrumb";
 import { PropertySelect } from "../components/PropertySelect";
@@ -17,9 +19,12 @@ import { FilterMenu } from "../components/FilterMenu";
 import { useLabels } from "../hooks/useLabels";
 import { filterTasks, hasActiveFilters } from "../util/taskFilter";
 import { filtersFromParams, paramsWithFilters } from "../util/taskFilterParams";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 export default function UpcomingTasksPage() {
+    const ws = useWorkspaceId();
     const t = useTranslate();
+    const { can } = useCurrentWorkspace();
     const projects = useProjects();
     const tasks = useUpcomingTasks();
     const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -44,8 +49,8 @@ export default function UpcomingTasksPage() {
     const shown = filterTasks(inProject, filters);
 
     const breadcrumb: BreadcrumbItem[] = [
-        { label: t("sidebar.home"), to: "/home" },
-        { label: t("workspace.tasks.title"), to: "/tasks" },
+        { label: t("sidebar.home"), to: `/w/${ws}/home` },
+        { label: t("workspace.tasks.title"), to: `/w/${ws}/tasks` },
     ];
 
     return (
@@ -59,12 +64,14 @@ export default function UpcomingTasksPage() {
                             onChange={changeFilters}
                             labels={labels.data}
                         />
-                        <HeaderAction
-                            variant="primary"
-                            icon={FiPlus}
-                            label={t("workspace.tasks.create.title")}
-                            onClick={() => setIsCreateOpen(true)}
-                        />
+                        {can(PERM.taskCreate) && (
+                            <HeaderAction
+                                variant="primary"
+                                icon={FiPlus}
+                                label={t("workspace.tasks.create.title")}
+                                onClick={() => setIsCreateOpen(true)}
+                            />
+                        )}
                     </>
                 }
             />

@@ -5,11 +5,14 @@ import {
     FiEdit2,
     FiFolder,
     FiLink,
+    FiLock,
     FiMoreHorizontal,
     FiTrash2,
     FiType,
 } from "react-icons/fi";
 import { TbLayoutKanban } from "react-icons/tb";
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
+import { PERM } from "../util/permissions";
 import { toggleSidebarExpanded } from "../hooks/useSidebarExpanded";
 import { useProjectPlans } from "../hooks/useProjects";
 import { pushInfoToast } from "../hooks/useToasts";
@@ -24,6 +27,7 @@ import { MenuSeparator } from "./MenuSeparator";
 import { ProjectDialogs } from "./ProjectDialogs";
 import { SidebarNavItem } from "./SidebarNavItem";
 import { Tooltip } from "./Tooltip";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 type SidebarProjectItemProps = {
     project: Project;
@@ -38,10 +42,12 @@ export function SidebarProjectItem({
     expanded,
     collapsed,
 }: SidebarProjectItemProps) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const navigate = useNavigate();
+    const { can, isTeam } = useCurrentWorkspace();
     const [action, setAction] = useState<CardAction | null>(null);
-    const href = `/projects/${project.id}`;
+    const href = `/w/${ws}/projects/${project.id}`;
     const active = pathname === href || pathname.startsWith(`${href}/`);
     const pin: Pin = {
         kind: "project",
@@ -134,6 +140,8 @@ export function SidebarProjectItem({
                             </button>
                         )}
                     >
+                        {can(PERM.projectManage) && (
+                            <>
                         <MenuItem
                             icon={<FiType aria-hidden />}
                             label={t("card.menu.rename")}
@@ -144,11 +152,22 @@ export function SidebarProjectItem({
                             label={t("card.menu.edit")}
                             onSelect={() => setAction("edit")}
                         />
+                                {isTeam && (
+                                    <MenuItem
+                                        icon={<FiLock aria-hidden />}
+                                        label={t("card.menu.access")}
+                                        onSelect={() => setAction("access")}
+                                    />
+                                )}
+                            </>
+                        )}
                         <MenuItem
                             icon={<FiLink aria-hidden />}
                             label={t("sidebar.project.copyLink")}
                             onSelect={copyLink}
                         />
+                        {can(PERM.projectDelete) && (
+                            <>
                         <MenuSeparator />
                         <MenuItem
                             danger
@@ -156,6 +175,8 @@ export function SidebarProjectItem({
                             label={t("card.menu.delete")}
                             onSelect={() => setAction("delete")}
                         />
+                            </>
+                        )}
                     </Menu>
                 </div>
             </div>
@@ -167,7 +188,7 @@ export function SidebarProjectItem({
                 action={action}
                 onClose={() => setAction(null)}
                 onDeleted={() => {
-                    if (active) void navigate("/home", { replace: true });
+                    if (active) void navigate(`/w/${ws}/home`, { replace: true });
                 }}
             />
         </li>
@@ -183,9 +204,10 @@ function SidebarProjectPlans({
     projectId: string;
     pathname: string;
 }) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const plans = useProjectPlans(projectId);
-    const overview = `/projects/${projectId}`;
+    const overview = `/w/${ws}/projects/${projectId}`;
 
     return (
         <ul className="mt-0.5 flex flex-col gap-0.5">

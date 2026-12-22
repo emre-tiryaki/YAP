@@ -10,24 +10,24 @@ import (
 )
 
 type RepositoryHandler struct {
-	session model.Session
+	session SessionFunc
 	svc     *service.RepositoryService
 }
 
-func NewRepositoryHandler(session model.Session, svc *service.RepositoryService) *RepositoryHandler {
+func NewRepositoryHandler(session SessionFunc, svc *service.RepositoryService) *RepositoryHandler {
 	return &RepositoryHandler{session: session, svc: svc}
 }
 
 func (h *RepositoryHandler) Register(mux *http.ServeMux) {
-	mux.HandleFunc("POST /api/resources/repositories", h.add)
-	mux.HandleFunc("GET /api/resources/{id}/repository", h.get)
-	mux.HandleFunc("POST /api/resources/{id}/repository/sync", h.sync)
-	mux.HandleFunc("GET /api/resources/{id}/repository/entries", h.entries)
-	mux.HandleFunc("GET /api/resources/{id}/repository/content", h.content)
-	mux.HandleFunc("GET /api/resources/{id}/repository/commits", h.commits)
-	mux.HandleFunc("GET /api/resources/{id}/repository/clones", h.clones)
-	mux.HandleFunc("POST /api/resources/{id}/repository/clones", h.clone)
-	mux.HandleFunc("DELETE /api/resources/{id}/repository/clones/{cloneId}", h.forgetClone)
+	mux.HandleFunc("POST /api/w/{ws}/resources/repositories", h.add)
+	mux.HandleFunc("GET /api/w/{ws}/resources/{id}/repository", h.get)
+	mux.HandleFunc("POST /api/w/{ws}/resources/{id}/repository/sync", h.sync)
+	mux.HandleFunc("GET /api/w/{ws}/resources/{id}/repository/entries", h.entries)
+	mux.HandleFunc("GET /api/w/{ws}/resources/{id}/repository/content", h.content)
+	mux.HandleFunc("GET /api/w/{ws}/resources/{id}/repository/commits", h.commits)
+	mux.HandleFunc("GET /api/w/{ws}/resources/{id}/repository/clones", h.clones)
+	mux.HandleFunc("POST /api/w/{ws}/resources/{id}/repository/clones", h.clone)
+	mux.HandleFunc("DELETE /api/w/{ws}/resources/{id}/repository/clones/{cloneId}", h.forgetClone)
 	mux.HandleFunc("GET /api/local-folders", h.localFolders)
 }
 
@@ -65,12 +65,17 @@ type addRepositoryRequest struct {
 }
 
 func (h *RepositoryHandler) add(w http.ResponseWriter, r *http.Request) {
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	var req addRepositoryRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeError(w, r, err)
 		return
 	}
-	res, err := h.svc.Add(r.Context(), h.session, service.AddRepositoryInput{
+	res, err := h.svc.Add(r.Context(), sess, service.AddRepositoryInput{
 		ParentID:   deref(req.ParentID),
 		FullName:   req.FullName,
 		Name:       req.Name,
@@ -84,7 +89,12 @@ func (h *RepositoryHandler) add(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *RepositoryHandler) get(w http.ResponseWriter, r *http.Request) {
-	repo, err := h.svc.Get(r.Context(), h.session, r.PathValue("id"))
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	repo, err := h.svc.Get(r.Context(), sess, r.PathValue("id"))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -93,7 +103,12 @@ func (h *RepositoryHandler) get(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *RepositoryHandler) sync(w http.ResponseWriter, r *http.Request) {
-	repo, err := h.svc.Sync(r.Context(), h.session, r.PathValue("id"))
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	repo, err := h.svc.Sync(r.Context(), sess, r.PathValue("id"))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -112,7 +127,12 @@ type repoEntryResponse struct {
 }
 
 func (h *RepositoryHandler) entries(w http.ResponseWriter, r *http.Request) {
-	entries, err := h.svc.Entries(r.Context(), h.session, r.PathValue("id"), r.URL.Query().Get("path"))
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	entries, err := h.svc.Entries(r.Context(), sess, r.PathValue("id"), r.URL.Query().Get("path"))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -129,7 +149,12 @@ func (h *RepositoryHandler) entries(w http.ResponseWriter, r *http.Request) {
 
 // content serves a file of the repository's copy, like a resource's content.
 func (h *RepositoryHandler) content(w http.ResponseWriter, r *http.Request) {
-	entry, f, err := h.svc.OpenFile(r.Context(), h.session, r.PathValue("id"), r.URL.Query().Get("path"))
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	entry, f, err := h.svc.OpenFile(r.Context(), sess, r.PathValue("id"), r.URL.Query().Get("path"))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -154,7 +179,12 @@ func toCloneResponse(c model.RepositoryClone) cloneResponse {
 }
 
 func (h *RepositoryHandler) clones(w http.ResponseWriter, r *http.Request) {
-	clones, err := h.svc.Clones(r.Context(), h.session, r.PathValue("id"))
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	clones, err := h.svc.Clones(r.Context(), sess, r.PathValue("id"))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -175,6 +205,11 @@ type cloneRequest struct {
 // site cannot send that to localhost without a CORS preflight, which this
 // server does not answer.
 func (h *RepositoryHandler) clone(w http.ResponseWriter, r *http.Request) {
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	if mt := r.Header.Get("Content-Type"); !strings.HasPrefix(mt, "application/json") {
 		writeJSON(w, http.StatusUnsupportedMediaType, errorResponse{Error: "invalid_input"})
 		return
@@ -184,7 +219,7 @@ func (h *RepositoryHandler) clone(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	c, err := h.svc.Clone(r.Context(), h.session, r.PathValue("id"), service.CloneInput{ParentPath: req.ParentPath, Name: req.Name})
+	c, err := h.svc.Clone(r.Context(), sess, r.PathValue("id"), service.CloneInput{ParentPath: req.ParentPath, Name: req.Name})
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -193,7 +228,12 @@ func (h *RepositoryHandler) clone(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *RepositoryHandler) forgetClone(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.ForgetClone(r.Context(), h.session, r.PathValue("id"), r.PathValue("cloneId")); err != nil {
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if err := h.svc.ForgetClone(r.Context(), sess, r.PathValue("id"), r.PathValue("cloneId")); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -228,6 +268,11 @@ type commitResponse struct {
 }
 
 func (h *RepositoryHandler) commits(w http.ResponseWriter, r *http.Request) {
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	page := 1
 	if v := r.URL.Query().Get("page"); v != "" {
 		n, err := strconv.Atoi(v)
@@ -237,7 +282,7 @@ func (h *RepositoryHandler) commits(w http.ResponseWriter, r *http.Request) {
 		}
 		page = n
 	}
-	commits, err := h.svc.Commits(r.Context(), h.session, r.PathValue("id"), page)
+	commits, err := h.svc.Commits(r.Context(), sess, r.PathValue("id"), page)
 	if err != nil {
 		writeError(w, r, err)
 		return

@@ -9,6 +9,7 @@ import { codeLanguage } from "../util/codeLanguage";
 import { fileCategory } from "../util/resources";
 import { CodeView } from "./CodeView";
 import { ResourceIcon } from "./ResourceIcon";
+import { useWorkspaceId } from "../hooks/useWorkspaceId";
 
 // TipTap is only needed for markdown.
 const MarkdownView = lazy(() =>
@@ -25,11 +26,12 @@ type RepoFilePreviewProps = {
 // Shows a file of a repository. Nothing here can be edited: the files come
 // from GitHub.
 export function RepoFilePreview({ resourceId, entry, commit }: RepoFilePreviewProps) {
+    const ws = useWorkspaceId();
     const t = useTranslate();
     const look = { kind: entry.kind, name: entry.name, mimeType: entry.mimeType, isText: entry.isText };
     const category = fileCategory(look);
-    const url = repoContentUrl(resourceId, entry.path, commit);
-    const downloadUrl = repoContentUrl(resourceId, entry.path, commit, true);
+    const url = repoContentUrl(ws, resourceId, entry.path, commit);
+    const downloadUrl = repoContentUrl(ws, resourceId, entry.path, commit, true);
 
     switch (category) {
         case "markdown":

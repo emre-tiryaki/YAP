@@ -16,13 +16,12 @@ func TestSearch(t *testing.T) {
 	projectSvc := NewProjectService(env.db, repository.NewProjectRepository(), repository.NewSettingsRepository())
 	taskSvc := NewTaskService(env.db, repository.NewProjectRepository(), repository.NewTaskRepository(), repository.NewTaskActivityRepository())
 	searchSvc := NewSearchService(env.db, repository.NewSearchRepository())
-	ws := env.session.WorkspaceID
 
-	project, err := projectSvc.Create(ctx, ws, CreateProjectInput{Name: "Ödev Takibi", Icon: "📚"})
+	project, err := projectSvc.Create(ctx, env.session, CreateProjectInput{Name: "Ödev Takibi", Icon: "📚"})
 	if err != nil {
 		t.Fatalf("Create project error = %v", err)
 	}
-	plans, err := projectSvc.Plans(ctx, ws, project.ID)
+	plans, err := projectSvc.Plans(ctx, env.session, project.ID)
 	if err != nil || len(plans) == 0 {
 		t.Fatalf("Plans() = %v, %v", plans, err)
 	}
@@ -46,13 +45,13 @@ func TestSearch(t *testing.T) {
 		t.Fatalf("Delete task error = %v", err)
 	}
 
-	gone, err := projectSvc.Create(ctx, ws, CreateProjectInput{Name: "Eski proje"})
+	gone, err := projectSvc.Create(ctx, env.session, CreateProjectInput{Name: "Eski proje"})
 	if err != nil {
 		t.Fatalf("Create project error = %v", err)
 	}
-	gonePlans, _ := projectSvc.Plans(ctx, ws, gone.ID)
+	gonePlans, _ := projectSvc.Plans(ctx, env.session, gone.ID)
 	newTask(gone.ID, gonePlans[0].ID, "Eski ödev", "")
-	if err := projectSvc.Delete(ctx, ws, gone.ID); err != nil {
+	if err := projectSvc.Delete(ctx, env.session, gone.ID); err != nil {
 		t.Fatalf("Delete project error = %v", err)
 	}
 

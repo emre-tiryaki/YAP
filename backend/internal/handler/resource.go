@@ -14,37 +14,37 @@ import (
 )
 
 type ResourceHandler struct {
-	session model.Session
+	session SessionFunc
 	svc     *service.ResourceService
 }
 
-func NewResourceHandler(session model.Session, svc *service.ResourceService) *ResourceHandler {
+func NewResourceHandler(session SessionFunc, svc *service.ResourceService) *ResourceHandler {
 	return &ResourceHandler{session: session, svc: svc}
 }
 
 func (h *ResourceHandler) Register(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/resources", h.list)
-	mux.HandleFunc("GET /api/resources/trash", h.trash)
-	mux.HandleFunc("DELETE /api/resources/trash", h.emptyTrash)
-	mux.HandleFunc("GET /api/resources/events", h.workspaceEvents)
-	mux.HandleFunc("POST /api/resources/folders", h.createFolder)
-	mux.HandleFunc("POST /api/resources/files", h.createFile)
-	mux.HandleFunc("POST /api/resources/upload", h.upload)
-	mux.HandleFunc("GET /api/resources/{id}", h.get)
-	mux.HandleFunc("PATCH /api/resources/{id}", h.rename)
-	mux.HandleFunc("DELETE /api/resources/{id}", h.purge)
-	mux.HandleFunc("GET /api/resources/{id}/content", h.content)
-	mux.HandleFunc("PUT /api/resources/{id}/content", h.saveContent)
-	mux.HandleFunc("POST /api/resources/{id}/move", h.move)
-	mux.HandleFunc("POST /api/resources/{id}/copy", h.copy)
-	mux.HandleFunc("POST /api/resources/{id}/trash", h.moveToTrash)
-	mux.HandleFunc("POST /api/resources/{id}/restore", h.restore)
-	mux.HandleFunc("GET /api/resources/{id}/events", h.resourceEvents)
-	mux.HandleFunc("GET /api/resources/{id}/tasks", h.resourceTasks)
-	mux.HandleFunc("GET /api/tasks/{id}/resources", h.taskResources)
-	mux.HandleFunc("PUT /api/tasks/{id}/resources/{resourceId}", h.link)
-	mux.HandleFunc("DELETE /api/tasks/{id}/resources/{resourceId}", h.unlink)
-	mux.HandleFunc("GET /api/projects/{id}/resource-events", h.projectEvents)
+	mux.HandleFunc("GET /api/w/{ws}/resources", h.list)
+	mux.HandleFunc("GET /api/w/{ws}/resources/trash", h.trash)
+	mux.HandleFunc("DELETE /api/w/{ws}/resources/trash", h.emptyTrash)
+	mux.HandleFunc("GET /api/w/{ws}/resources/events", h.workspaceEvents)
+	mux.HandleFunc("POST /api/w/{ws}/resources/folders", h.createFolder)
+	mux.HandleFunc("POST /api/w/{ws}/resources/files", h.createFile)
+	mux.HandleFunc("POST /api/w/{ws}/resources/upload", h.upload)
+	mux.HandleFunc("GET /api/w/{ws}/resources/{id}", h.get)
+	mux.HandleFunc("PATCH /api/w/{ws}/resources/{id}", h.rename)
+	mux.HandleFunc("DELETE /api/w/{ws}/resources/{id}", h.purge)
+	mux.HandleFunc("GET /api/w/{ws}/resources/{id}/content", h.content)
+	mux.HandleFunc("PUT /api/w/{ws}/resources/{id}/content", h.saveContent)
+	mux.HandleFunc("POST /api/w/{ws}/resources/{id}/move", h.move)
+	mux.HandleFunc("POST /api/w/{ws}/resources/{id}/copy", h.copy)
+	mux.HandleFunc("POST /api/w/{ws}/resources/{id}/trash", h.moveToTrash)
+	mux.HandleFunc("POST /api/w/{ws}/resources/{id}/restore", h.restore)
+	mux.HandleFunc("GET /api/w/{ws}/resources/{id}/events", h.resourceEvents)
+	mux.HandleFunc("GET /api/w/{ws}/resources/{id}/tasks", h.resourceTasks)
+	mux.HandleFunc("GET /api/w/{ws}/tasks/{id}/resources", h.taskResources)
+	mux.HandleFunc("PUT /api/w/{ws}/tasks/{id}/resources/{resourceId}", h.link)
+	mux.HandleFunc("DELETE /api/w/{ws}/tasks/{id}/resources/{resourceId}", h.unlink)
+	mux.HandleFunc("GET /api/w/{ws}/projects/{id}/resource-events", h.projectEvents)
 }
 
 type resourceResponse struct {
@@ -127,7 +127,12 @@ type linkedTaskResponse struct {
 }
 
 func (h *ResourceHandler) list(w http.ResponseWriter, r *http.Request) {
-	resources, err := h.svc.List(r.Context(), h.session)
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	resources, err := h.svc.List(r.Context(), sess)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -136,7 +141,12 @@ func (h *ResourceHandler) list(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ResourceHandler) trash(w http.ResponseWriter, r *http.Request) {
-	resources, err := h.svc.Trash(r.Context(), h.session)
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	resources, err := h.svc.Trash(r.Context(), sess)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -145,7 +155,12 @@ func (h *ResourceHandler) trash(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ResourceHandler) emptyTrash(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.EmptyTrash(r.Context(), h.session); err != nil {
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if err := h.svc.EmptyTrash(r.Context(), sess); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -153,7 +168,12 @@ func (h *ResourceHandler) emptyTrash(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ResourceHandler) get(w http.ResponseWriter, r *http.Request) {
-	res, err := h.svc.Get(r.Context(), h.session, r.PathValue("id"))
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	res, err := h.svc.Get(r.Context(), sess, r.PathValue("id"))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -174,12 +194,17 @@ func deref(s *string) string {
 }
 
 func (h *ResourceHandler) createFolder(w http.ResponseWriter, r *http.Request) {
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	var req createResourceRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeError(w, r, err)
 		return
 	}
-	res, err := h.svc.CreateFolder(r.Context(), h.session, deref(req.ParentID), req.Name)
+	res, err := h.svc.CreateFolder(r.Context(), sess, deref(req.ParentID), req.Name)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -188,12 +213,17 @@ func (h *ResourceHandler) createFolder(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ResourceHandler) createFile(w http.ResponseWriter, r *http.Request) {
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	var req createResourceRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeError(w, r, err)
 		return
 	}
-	res, err := h.svc.CreateFile(r.Context(), h.session, deref(req.ParentID), req.Name)
+	res, err := h.svc.CreateFile(r.Context(), sess, deref(req.ParentID), req.Name)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -211,9 +241,14 @@ func onConflictParam(v string) service.OnConflict {
 // upload takes the raw file bytes as the body; the target folder, name and
 // conflict policy come in the query string.
 func (h *ResourceHandler) upload(w http.ResponseWriter, r *http.Request) {
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	q := r.URL.Query()
 	body := http.MaxBytesReader(w, r.Body, service.MaxUploadBytes+1)
-	res, err := h.svc.Upload(r.Context(), h.session, service.UploadInput{
+	res, err := h.svc.Upload(r.Context(), sess, service.UploadInput{
 		ParentID:    q.Get("parent_id"),
 		Name:        q.Get("name"),
 		OnConflict:  onConflictParam(q.Get("on_conflict")),
@@ -228,7 +263,12 @@ func (h *ResourceHandler) upload(w http.ResponseWriter, r *http.Request) {
 
 // content serves the bytes of a file (see serveFile).
 func (h *ResourceHandler) content(w http.ResponseWriter, r *http.Request) {
-	res, f, err := h.svc.Open(r.Context(), h.session, r.PathValue("id"))
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	res, f, err := h.svc.Open(r.Context(), sess, r.PathValue("id"))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -284,13 +324,18 @@ func serveFile(w http.ResponseWriter, r *http.Request, file servedFile, content 
 // saveContent replaces the text of a file. The revision the edit is based on
 // comes in the query string; a mismatch answers 409 "stale".
 func (h *ResourceHandler) saveContent(w http.ResponseWriter, r *http.Request) {
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	revision, err := strconv.ParseInt(r.URL.Query().Get("revision"), 10, 64)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "invalid_input"})
 		return
 	}
 	body := http.MaxBytesReader(w, r.Body, service.MaxTextBytes+1)
-	res, err := h.svc.SaveContent(r.Context(), h.session, r.PathValue("id"), revision, body)
+	res, err := h.svc.SaveContent(r.Context(), sess, r.PathValue("id"), revision, body)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -303,12 +348,17 @@ type renameResourceRequest struct {
 }
 
 func (h *ResourceHandler) rename(w http.ResponseWriter, r *http.Request) {
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	var req renameResourceRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeError(w, r, err)
 		return
 	}
-	res, err := h.svc.Rename(r.Context(), h.session, r.PathValue("id"), req.Name)
+	res, err := h.svc.Rename(r.Context(), sess, r.PathValue("id"), req.Name)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -340,19 +390,34 @@ func (h *ResourceHandler) transfer(w http.ResponseWriter, r *http.Request,
 }
 
 func (h *ResourceHandler) move(w http.ResponseWriter, r *http.Request) {
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	h.transfer(w, r, func(r *http.Request, id string, in service.TransferInput) (model.Resource, error) {
-		return h.svc.Move(r.Context(), h.session, id, in)
+		return h.svc.Move(r.Context(), sess, id, in)
 	}, http.StatusOK)
 }
 
 func (h *ResourceHandler) copy(w http.ResponseWriter, r *http.Request) {
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	h.transfer(w, r, func(r *http.Request, id string, in service.TransferInput) (model.Resource, error) {
-		return h.svc.Copy(r.Context(), h.session, id, in)
+		return h.svc.Copy(r.Context(), sess, id, in)
 	}, http.StatusCreated)
 }
 
 func (h *ResourceHandler) moveToTrash(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.MoveToTrash(r.Context(), h.session, r.PathValue("id")); err != nil {
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if err := h.svc.MoveToTrash(r.Context(), sess, r.PathValue("id")); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -360,7 +425,12 @@ func (h *ResourceHandler) moveToTrash(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ResourceHandler) restore(w http.ResponseWriter, r *http.Request) {
-	res, err := h.svc.Restore(r.Context(), h.session, r.PathValue("id"))
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	res, err := h.svc.Restore(r.Context(), sess, r.PathValue("id"))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -369,7 +439,12 @@ func (h *ResourceHandler) restore(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ResourceHandler) purge(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.Purge(r.Context(), h.session, r.PathValue("id")); err != nil {
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if err := h.svc.Purge(r.Context(), sess, r.PathValue("id")); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -377,6 +452,11 @@ func (h *ResourceHandler) purge(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ResourceHandler) events(w http.ResponseWriter, r *http.Request, in service.EventQuery) {
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	q := r.URL.Query()
 	in.Before = q.Get("before")
 	if v := q.Get("limit"); v != "" {
@@ -387,7 +467,7 @@ func (h *ResourceHandler) events(w http.ResponseWriter, r *http.Request, in serv
 		}
 		in.Limit = n
 	}
-	events, err := h.svc.Events(r.Context(), h.session, in)
+	events, err := h.svc.Events(r.Context(), sess, in)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -423,7 +503,12 @@ func (h *ResourceHandler) projectEvents(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h *ResourceHandler) resourceTasks(w http.ResponseWriter, r *http.Request) {
-	tasks, err := h.svc.ResourceTasks(r.Context(), h.session, r.PathValue("id"))
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	tasks, err := h.svc.ResourceTasks(r.Context(), sess, r.PathValue("id"))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -439,7 +524,12 @@ func (h *ResourceHandler) resourceTasks(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h *ResourceHandler) taskResources(w http.ResponseWriter, r *http.Request) {
-	resources, err := h.svc.TaskResources(r.Context(), h.session, r.PathValue("id"))
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	resources, err := h.svc.TaskResources(r.Context(), sess, r.PathValue("id"))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -448,7 +538,12 @@ func (h *ResourceHandler) taskResources(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h *ResourceHandler) link(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.Link(r.Context(), h.session, r.PathValue("id"), r.PathValue("resourceId")); err != nil {
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if err := h.svc.Link(r.Context(), sess, r.PathValue("id"), r.PathValue("resourceId")); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -456,7 +551,12 @@ func (h *ResourceHandler) link(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ResourceHandler) unlink(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.Unlink(r.Context(), h.session, r.PathValue("id"), r.PathValue("resourceId")); err != nil {
+	sess, err := h.session(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if err := h.svc.Unlink(r.Context(), sess, r.PathValue("id"), r.PathValue("resourceId")); err != nil {
 		writeError(w, r, err)
 		return
 	}

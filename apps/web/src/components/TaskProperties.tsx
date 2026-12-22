@@ -2,6 +2,8 @@ import { FiCheckSquare, FiMessageSquare } from "react-icons/fi";
 import { TbLock } from "react-icons/tb";
 import { useChangeTaskStatus } from "../hooks/useChangeTaskStatus";
 import { useUpdateTask } from "../hooks/useTasks";
+import { useCurrentWorkspace } from "../hooks/useCurrentWorkspace";
+import { PERM } from "../util/permissions";
 import { useTranslate } from "../hooks/useTranslate";
 import type { Status } from "../types/status";
 import type { PlanTask, TaskPropertyKey } from "../types/task";
@@ -43,6 +45,7 @@ export function TaskProperties({
 }: TaskPropertiesProps) {
     const t = useTranslate();
     const update = useUpdateTask();
+    const canEdit = useCurrentWorkspace().can(PERM.taskEdit);
     const isDone = task.completedAt !== null;
     // A task that is still being created cannot be edited yet.
     const isTemp = task.id.startsWith("temp-");
@@ -51,7 +54,7 @@ export function TaskProperties({
         task.dueDate !== null && !isDone && daysFromToday(task.dueDate) < 0;
 
     return (
-        <div className="flex flex-wrap items-center gap-1">
+        <div inert={!canEdit} className="flex flex-wrap items-center gap-1">
             {task.blocked && !isDone && (
                 <Pill icon={<TbLock aria-hidden />} color="text-red-600">
                     {t("task.blocked")}

@@ -3,8 +3,11 @@ package main
 import (
 	"context"
 	"log"
+	"net"
 	"net/http"
+	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -18,6 +21,8 @@ import (
 	"github.com/emre-tiryaki/YAP/backend/internal/secrets"
 	"github.com/emre-tiryaki/YAP/backend/internal/service"
 	"github.com/emre-tiryaki/YAP/backend/internal/storage"
+	"github.com/emre-tiryaki/YAP/backend/internal/syncclient"
+	"github.com/emre-tiryaki/YAP/backend/internal/webui"
 )
 
 func main() {
@@ -43,13 +48,17 @@ func main() {
 	taskRepo := repository.NewTaskRepository()
 	commentRepo := repository.NewCommentRepository()
 
-	session, err := service.NewSessionService(db, sessionRepo).Bootstrap(ctx, cfg.DisplayName)
+	roleRepo := repository.NewRoleRepository()
+	sessionSvc := service.NewSessionService(db, sessionRepo, roleRepo)
+	session, err := sessionSvc.Bootstrap(ctx, cfg.DisplayName)
 	if err != nil {
 		log.Fatalf("Session error: %v", err)
 	}
 
+	identity := service.NewIdentity(session)
 	settingsRepo := repository.NewSettingsRepository()
-	projectSvc := service.NewProjectService(db, projectRepo, settingsRepo)
+	accessRepo := repository.NewAccessRepository()
+	projectSvc := service.NewProjectService(db, projectRepo, settingsRepo).WithAccess(accessRepo)
 	taskSvc := service.NewTaskService(db, projectRepo, taskRepo, repository.NewTaskActivityRepository())
 	commentSvc := service.NewCommentService(db, taskRepo, commentRepo)
 	labelSvc := service.NewLabelService(db, projectRepo, repository.NewLabelRepository())
@@ -70,7 +79,7 @@ func main() {
 	githubSvc := service.NewGitHubService(github.New(cfg.GitHubClientID), secrets.NewKeyring(), fetcher.GitAvailable())
 	repositorySvc := service.NewRepositoryService(db, repository.NewRepoRepository(), resourceSvc, githubSvc,
 		settingsRepo, store, fetcher)
-	go repositorySvc.Run(ctx, session)
+	go repositorySvc.Run(ctx, identity.Current)
 
 	activityRepo := repository.NewTaskActivityRepository()
 	aiPrompt := service.NewAIPrompt(db, service.AIContextSources{
@@ -86,24 +95,51 @@ func main() {
 	accountSvc := service.NewAccountService(db, repository.NewAccountRepository(), resourceRepo,
 		repository.NewWorkspaceRepository(), settingsRepo, store, cfg.DisplayName).WithAI(aiRepo, aiKeys, aiChatSvc)
 
+	sessions := handler.LocalSessions(identity.Current, sessionSvc)
 	mux := http.NewServeMux()
+	handler.NewWorkspaceListHandler(identity.Current, sessionSvc).Register(mux)
 	mux.HandleFunc("/hello-world", handler.HelloWorld)
-	handler.NewWorkspaceHandler(session, workspaceSvc).Register(mux)
-	handler.NewProjectHandler(session, projectSvc).Register(mux)
-	handler.NewTaskHandler(session, taskSvc).Register(mux)
-	handler.NewCommentHandler(session, commentSvc).Register(mux)
-	handler.NewLabelHandler(session, labelSvc).Register(mux)
-	handler.NewResourceHandler(session, resourceSvc).Register(mux)
-	handler.NewRepositoryHandler(session, repositorySvc).Register(mux)
-	handler.NewGitHubHandler(session, githubSvc).Register(mux)
-	handler.NewSettingsHandler(session, settingsSvc).Register(mux)
-	handler.NewAIHandler(session, aiChatSvc, aiConnSvc).Register(mux)
-	handler.NewAccountHandler(session, accountSvc).Register(mux)
-	handler.NewSearchHandler(session, service.NewSearchService(db, repository.NewSearchRepository())).Register(mux)
+	handler.NewWorkspaceHandler(sessions, workspaceSvc).Register(mux)
+	handler.NewProjectHandler(sessions, projectSvc).Register(mux)
+	handler.NewTaskHandler(sessions, taskSvc).Register(mux)
+	handler.NewCommentHandler(sessions, commentSvc).Register(mux)
+	handler.NewLabelHandler(sessions, labelSvc).Register(mux)
+	handler.NewRoleHandler(sessions, service.NewRoleService(db, roleRepo)).Register(mux)
+	handler.NewAccessHandler(sessions, service.NewAccessService(db, accessRepo, projectRepo)).Register(mux)
+	handler.NewTeamHandler(sessions, service.NewTeamService(db, repository.NewTeamRepository())).Register(mux)
+	handler.NewMemberHandler(sessions, service.NewMemberService(db, repository.NewMemberRepository(), roleRepo)).Register(mux)
+	handler.NewResourceHandler(sessions, resourceSvc).Register(mux)
+	handler.NewRepositoryHandler(sessions, repositorySvc).Register(mux)
+	handler.NewGitHubHandler(identity.Current, githubSvc).Register(mux)
+	handler.NewSettingsHandler(identity.Current, settingsSvc).Register(mux)
+	handler.NewAIHandler(identity.Current, aiChatSvc, aiConnSvc).Register(mux)
+	handler.NewAccountHandler(identity.Current, accountSvc).Register(mux)
+
+	keyring := secrets.NewServerKeyring()
+	syncHub := syncclient.NewHub()
+	engine := syncclient.NewEngine(ctx, db, cfg.ServerURL, identity.Current, keyring, syncHub)
+	serverAccountSvc := service.NewServerAccountService(db, repository.NewLocalAccountRepository(), accountSvc, sessionSvc,
+		identity, engine, keyring, cfg.ServerURL, filepath.Join(filepath.Dir(cfg.DBPath), "backups"))
+	handler.NewServerAccountHandler(serverAccountSvc).Register(mux)
+	handler.NewSyncStatusHandler(engine, syncHub).Register(mux)
+	engine.Resume()
+	proxy := syncclient.NewProxy(engine)
+	mux.HandleFunc("POST /api/workspaces", handler.CreateTeamWorkspace(proxy))
+	go service.NewLocalPurgeService(db, repository.NewPurgeRepository()).Run(ctx)
+	handler.NewSearchHandler(sessions, service.NewSearchService(db, repository.NewSearchRepository())).Register(mux)
+
+	mux.Handle("/", webui.Handler())
+
+	workspaceKind := func(ctx context.Context, ws string) string {
+		var kind string
+		_ = db.QueryRowContext(ctx, `SELECT kind FROM workspaces WHERE id = ? AND deleted_at IS NULL`, ws).Scan(&kind) // no row: unknown
+		return kind
+	}
+	routed := handler.TeamRouting(workspaceKind, proxy, mux)
 
 	srv := &http.Server{
-		Addr:              ":" + cfg.Port,
-		Handler:           mux,
+		Addr:              "127.0.0.1:" + cfg.Port, // local only: the API has no auth
+		Handler:           handler.LocalOnly(cfg.Port, os.Getenv("YAP_DEV") == "1", routed),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -114,10 +150,18 @@ func main() {
 		_ = srv.Shutdown(shutdownCtx) // exiting anyway
 	}()
 
-	log.Printf("listening on http://localhost%s", srv.Addr)
-	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+	ln, err := net.Listen("tcp", srv.Addr)
+	if err != nil {
 		log.Fatal(err)
 	}
+	log.Printf("listening on http://localhost:%s", cfg.Port)
+	if cfg.OpenBrowser {
+		webui.OpenBrowser("http://localhost:" + cfg.Port)
+	}
+	if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
+		log.Fatal(err)
+	}
+	engine.Stop()
 	repositorySvc.Wait()
 	aiChatSvc.Wait()
 }

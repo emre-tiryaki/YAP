@@ -74,7 +74,7 @@ func TestWorkspaceRenameSurvivesBootstrap(t *testing.T) {
 		t.Fatalf("Update() error = %v", err)
 	}
 	// Bootstrap must not overwrite a renamed user with the configured name.
-	again, err := NewSessionService(db, repository.NewSessionRepository()).Bootstrap(ctx, "tester")
+	again, err := NewSessionService(db, repository.NewSessionRepository(), repository.NewRoleRepository()).Bootstrap(ctx, "tester")
 	if err != nil {
 		t.Fatalf("Bootstrap() error = %v", err)
 	}
