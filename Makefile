@@ -3,7 +3,7 @@ SHELL := /bin/bash
 -include .env
 BACKEND_PORT ?= 8080
 
-.PHONY: dev test build
+.PHONY: dev test build sync-demo sync-demo-clean
 
 dev:
 	@trap 'kill 0' EXIT INT TERM; \
@@ -25,3 +25,11 @@ build:
 	find backend/internal/webui/dist -mindepth 1 ! -name .gitkeep -delete
 	cp -r apps/web/dist/. backend/internal/webui/dist/
 	cd backend && go build -o ../bin/yap ./cmd/backend
+
+# Sync server + two devices on this machine, with their own data.
+sync-demo: build
+	cd backend && go build -o ../bin/yap-server ./cmd/server
+	@exec scripts/sync-demo.sh
+
+sync-demo-clean:
+	@scripts/sync-demo.sh clean

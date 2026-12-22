@@ -34,3 +34,6 @@ graphify-out
 backend/data/resources/
 
 bin/
+
+# Data of `make sync-demo`
+.sync-demo/

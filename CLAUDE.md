@@ -15,6 +15,8 @@ A `.env` at the repo root is required (`DB_PATH`, `BACKEND_PORT`, `COOKIE_SECURE
 
 ```bash
 make dev                                  # start backend, wait for /hello-world, then start Vite
+make sync-demo                            # sync server (Docker Postgres) + two devices on :8091/:8092, own data in .sync-demo/
+make sync-demo-clean                      # delete the demo data
 
 # Backend (run from backend/)
 go run ./cmd/backend
